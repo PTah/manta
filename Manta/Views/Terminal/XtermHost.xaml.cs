@@ -9,6 +9,7 @@ public partial class XtermHost : UserControl
 {
     private bool _ready;
     private readonly Queue<byte[]> _pending = new();
+    private readonly System.Windows.Threading.DispatcherTimer _fitTimer;
 
     public event Action<string>? InputReceived;
     public event Action<int, int>? TerminalSizeChanged;
@@ -16,7 +17,17 @@ public partial class XtermHost : UserControl
     public XtermHost()
     {
         InitializeComponent();
+        _fitTimer = new System.Windows.Threading.DispatcherTimer
+        {
+            Interval = TimeSpan.FromMilliseconds(80)
+        };
+        _fitTimer.Tick += (_, _) =>
+        {
+            _fitTimer.Stop();
+            Fit();
+        };
         Loaded += OnLoaded;
+        SizeChanged += (_, _) => ScheduleFit();
     }
 
     private async void OnLoaded(object sender, RoutedEventArgs e)
@@ -35,6 +46,15 @@ public partial class XtermHost : UserControl
 
         WebView.CoreWebView2.WebMessageReceived += OnWebMessage;
         WebView.CoreWebView2.Navigate("https://manta.assets/index.html");
+        WebView.SizeChanged += (_, _) => ScheduleFit();
+    }
+
+    private void ScheduleFit()
+    {
+        if (!_ready)
+            return;
+        _fitTimer.Stop();
+        _fitTimer.Start();
     }
 
     public void WriteBytes(byte[] data)
