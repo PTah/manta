@@ -33,4 +33,7 @@ dotnet run --project Manta
 
 ## Статус
 
-Этап 0: каркас решения и ТЗ. Реализация сессий — по этапам из ТЗ.
+Этап 0–1 (каркас): ТЗ + `ServerSession` (SSH/SFTP) + `RdpControl` (MSTSC AxHost).  
+Дальше: профили/DPAPI, WebView2+xterm, вкладки сессий.
+
+Заметки по интеграции: [docs/notes-ssh-rdp.md](docs/notes-ssh-rdp.md).
