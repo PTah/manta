@@ -1,3 +1,4 @@
+using System.Collections.Specialized;
 using System.Reflection;
 using System.Runtime.InteropServices;
 using System.Windows.Forms;
@@ -17,12 +18,20 @@ public sealed class RdpControl : AxHost
     private object? _ocx;
     private System.Windows.Forms.Timer? _pollTimer;
     private short _lastConnected = -1;
+    private bool _clipboardRedirect;
 
     public event Action? Connected;
     public event Action<int, string>? Disconnected;
 
+    /// <summary>Локальные файлы брошены на поверхность RDP (после попытки вставки).</summary>
+    public event Action<int, string>? LocalFilesDropped;
+
     public RdpControl(string clsid) : base(clsid)
     {
+        AllowDrop = true;
+        DragEnter += OnDragEnter;
+        DragOver += OnDragOver;
+        DragDrop += OnDragDrop;
     }
 
     /// <summary>CLSID, который реально создаётся CoCreateInstance.</summary>
@@ -125,22 +134,100 @@ public sealed class RdpControl : AxHost
         TrySet(adv, "AuthenticationLevel", 2); // connect even if auth fails warning
 
         // Файлы между ПК и сессией:
-        // - Clipboard: Ctrl+C / Ctrl+V файлов (и текст) в обе стороны.
-        // - Drives: локальные диски видны в удалённом проводнике как \\tsclient\C и т.п.
-        // Полноценный drag-and-drop «как в mstsc» на поверхность ActiveX часто недоступен —
-        // штатный путь: буфер и \\tsclient.
+        // - Clipboard: Ctrl+C / Ctrl+V и drop локальных файлов на окно RDP → буфер + Ctrl+V.
+        // - Drives: локальные диски в удалённом проводнике как \\tsclient\C.
+        _clipboardRedirect = redirectClipboard;
         TrySet(adv, "RedirectClipboard", redirectClipboard);
         TrySet(adv, "RedirectDrives", redirectDrives);
         TrySet(adv, "RedirectPrinters", false);
         TrySet(adv, "RedirectPorts", false);
         TrySet(adv, "RedirectSmartCards", false);
         TrySet(adv, "RedirectPOSDevices", false);
+        // Нужно, чтобы SendKeys/^v доходили в сессию при drop файлов.
+        TrySet(adv, "allowBackgroundInput", true);
+        TrySet(adv, "AllowBackgroundInput", true);
 
         TrySet(rdp, "ColorDepth", 32);
         TrySet(rdp, "DesktopWidth", Width > 0 ? Width : 1280);
         TrySet(rdp, "DesktopHeight", Height > 0 ? Height : 720);
         rdp.Connect();
     }
+
+    private void OnDragEnter(object? sender, DragEventArgs e) => ApplyDragEffect(e);
+
+    private void OnDragOver(object? sender, DragEventArgs e) => ApplyDragEffect(e);
+
+    private void ApplyDragEffect(DragEventArgs e)
+    {
+        if (!_clipboardRedirect || !IsSessionConnected ||
+            !e.Data.GetDataPresent(DataFormats.FileDrop))
+        {
+            e.Effect = DragDropEffects.None;
+            return;
+        }
+
+        e.Effect = DragDropEffects.Copy;
+    }
+
+    private void OnDragDrop(object? sender, DragEventArgs e)
+    {
+        if (!_clipboardRedirect || !IsSessionConnected)
+        {
+            LocalFilesDropped?.Invoke(0, "Буфер обмена RDP выключен в профиле — drop недоступен.");
+            return;
+        }
+
+        if (e.Data.GetData(DataFormats.FileDrop) is not string[] paths || paths.Length == 0)
+            return;
+
+        var items = paths.Where(p => File.Exists(p) || Directory.Exists(p)).ToArray();
+        if (items.Length == 0)
+            return;
+
+        try
+        {
+            var list = new StringCollection();
+            list.AddRange(items);
+            Clipboard.Clear();
+            Clipboard.SetFileDropList(list);
+
+            // Фокус в сессию и вставка: в удалённом Проводнике файлы появятся в текущей папке.
+            try { Focus(); } catch { /* ignore */ }
+            try { SetForegroundWindow(Handle); } catch { /* ignore */ }
+
+            _ = PasteDroppedFilesAsync(items.Length);
+        }
+        catch (Exception ex)
+        {
+            LocalFilesDropped?.Invoke(0, "Не удалось положить файлы в буфер: " + ex.Message);
+        }
+    }
+
+    private async Task PasteDroppedFilesAsync(int count)
+    {
+        try
+        {
+            // Пауза: канал буфера RDP успевает синхронизировать CF_HDROP.
+            await Task.Delay(180).ConfigureAwait(true);
+            if (IsDisposed || !IsHandleCreated)
+                return;
+
+            try { Focus(); } catch { /* ignore */ }
+            SendKeys.SendWait("^v");
+            LocalFilesDropped?.Invoke(
+                count,
+                $"Drop → буфер RDP ({count}). Если файла нет — клик в удалённый проводник и Ctrl+V.");
+        }
+        catch (Exception ex)
+        {
+            LocalFilesDropped?.Invoke(
+                count,
+                $"Файлы в буфере ({count}). Вставьте вручную Ctrl+V в сессии. ({ex.Message})");
+        }
+    }
+
+    [DllImport("user32.dll")]
+    private static extern bool SetForegroundWindow(IntPtr hWnd);
 
     public void UpdateResolution(int width, int height)
     {
