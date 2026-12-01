@@ -8,50 +8,43 @@ public partial class App : System.Windows.Application
 {
     private void App_OnStartup(object sender, StartupEventArgs e)
     {
+        System.Windows.Forms.Application.SetUnhandledExceptionMode(
+            System.Windows.Forms.UnhandledExceptionMode.CatchException);
+        System.Windows.Forms.Application.ThreadException += (_, args) =>
+            UiErrors.Show("Manta — WinForms", args.Exception);
+
         AppDomain.CurrentDomain.UnhandledException += (_, args) =>
         {
             if (args.ExceptionObject is Exception ex)
-                AppLog.Error("UnhandledException", ex);
+                UiErrors.Show("Manta — критическая ошибка", ex);
         };
 
         TaskScheduler.UnobservedTaskException += (_, args) =>
         {
-            AppLog.Error("UnobservedTaskException", args.Exception);
+            UiErrors.Show("Manta — фоновая задача", args.Exception);
             args.SetObserved();
         };
 
-        var settings = AppSettings.Load();
-        ThemeService.ApplyFromSettings(settings);
+        try
+        {
+            var settings = AppSettings.Load();
+            ThemeService.ApplyFromSettings(settings);
 
-        var window = new MainWindow(settings);
-        MainWindow = window;
-        window.Show();
-        AppLog.Info("MainWindow shown");
+            var window = new MainWindow(settings);
+            MainWindow = window;
+            window.Show();
+            AppLog.Info("MainWindow shown");
+        }
+        catch (Exception ex)
+        {
+            UiErrors.Show("Manta — запуск", "Не удалось открыть главное окно.", ex);
+            throw;
+        }
     }
 
     private void App_OnDispatcherUnhandledException(object sender, DispatcherUnhandledExceptionEventArgs e)
     {
-        AppLog.Error("DispatcherUnhandledException", e.Exception);
         e.Handled = true;
-
-        // Нельзя MessageBox прямо из части жизненного цикла WinForms/AxHost —
-        // получим «Работа диспетчера приостановлена».
-        var msg = e.Exception.Message;
-        var log = AppLog.CurrentFile;
-        Dispatcher.BeginInvoke(() =>
-        {
-            try
-            {
-                MessageBox.Show(
-                    $"Ошибка: {msg}\n\nПодробности в логе:\n{log}",
-                    "Manta",
-                    MessageBoxButton.OK,
-                    MessageBoxImage.Error);
-            }
-            catch
-            {
-                /* ignore */
-            }
-        }, DispatcherPriority.ApplicationIdle);
+        UiErrors.Show("Manta", e.Exception);
     }
 }

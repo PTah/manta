@@ -12,16 +12,18 @@ public partial class RdpSessionView : UserControl, IDisposable
 {
     private readonly ConnectionProfile _profile;
     private readonly CredentialStore _secrets;
+    private readonly CredentialResolver _credentials;
     private RdpControl? _rdp;
     private bool _connectedOnce;
     private bool _disposed;
     private bool _initFailed;
 
-    public RdpSessionView(ConnectionProfile profile, CredentialStore secrets)
+    public RdpSessionView(ConnectionProfile profile, CredentialStore secrets, VaultStore vault)
     {
         InitializeComponent();
         _profile = profile;
         _secrets = secrets;
+        _credentials = new CredentialResolver(secrets, vault);
         Loaded += OnLoadedOnce;
     }
 
@@ -34,7 +36,6 @@ public partial class RdpSessionView : UserControl, IDisposable
         Dispatcher.BeginInvoke(async () =>
         {
             await Task.Delay(300);
-            // Ждём, пока AxHost отдаст OCX (AttachInterfaces).
             for (var i = 0; i < 20 && _rdp is not null && !_rdp.IsOcxReady; i++)
                 await Task.Delay(100);
 
@@ -83,13 +84,12 @@ public partial class RdpSessionView : UserControl, IDisposable
         }
         catch (Exception ex)
         {
-            AppLog.Error("RDP ActiveX init failed", ex);
-            FailInit(RdpControl.FormatInitError(ex));
+            FailInit(RdpControl.FormatInitError(ex), ex);
             return false;
         }
     }
 
-    private void FailInit(string message)
+    private void FailInit(string message, Exception? ex = null)
     {
         _initFailed = true;
         SessionStatus.Text = "RDP недоступен: " + message;
@@ -101,6 +101,7 @@ public partial class RdpSessionView : UserControl, IDisposable
             BackColor = System.Drawing.Color.Black,
             ForeColor = System.Drawing.Color.Orange
         };
+        UiErrors.Show("Manta — RDP", message, ex, Window.GetWindow(this));
     }
 
     private void SafeUi(Action action)
@@ -117,7 +118,9 @@ public partial class RdpSessionView : UserControl, IDisposable
     {
         if (_initFailed || _rdp is null)
         {
-            SessionStatus.Text = "RDP ActiveX недоступен — пересоздайте вкладку после установки mstscax.";
+            var msg = "RDP ActiveX недоступен — пересоздайте вкладку после установки mstscax.";
+            SessionStatus.Text = msg;
+            UiErrors.Show("Manta — RDP", msg, owner: Window.GetWindow(this));
             return;
         }
 
@@ -126,7 +129,10 @@ public partial class RdpSessionView : UserControl, IDisposable
             if (_rdp.IsSessionConnected)
                 _rdp.Disconnect();
         }
-        catch { /* ignore */ }
+        catch (Exception ex)
+        {
+            UiErrors.Show("Manta — RDP", "Не удалось отключить предыдущую сессию.", ex, Window.GetWindow(this));
+        }
 
         Dispatcher.BeginInvoke(TryConnect, System.Windows.Threading.DispatcherPriority.Background);
     }
@@ -134,7 +140,11 @@ public partial class RdpSessionView : UserControl, IDisposable
     private void Disconnect_Click(object sender, RoutedEventArgs e)
     {
         try { _rdp?.Disconnect(); }
-        catch (Exception ex) { SessionStatus.Text = ex.Message; }
+        catch (Exception ex)
+        {
+            SessionStatus.Text = ex.Message;
+            UiErrors.Show("Manta — RDP", "Ошибка отключения.", ex, Window.GetWindow(this));
+        }
     }
 
     private void TryConnect()
@@ -152,9 +162,22 @@ public partial class RdpSessionView : UserControl, IDisposable
                 return;
             }
 
-            var password = _secrets.GetPassword(_profile.Id);
+            var resolved = _credentials.ResolvePassword(_profile);
+            var password = resolved.Password;
+
             if (string.IsNullOrEmpty(password))
             {
+                if (resolved.FromVault || _profile.VaultCredentialId is Guid)
+                {
+                    var msg =
+                        $"Не удалось взять пароль из хранилища ({resolved.Source}).\n" +
+                        "Откройте Настройки → хранилище логинов и задайте пароль для этой учётки,\n" +
+                        "либо пересохраните профиль с учёткой из списка.";
+                    SessionStatus.Text = msg.Replace('\n', ' ');
+                    UiErrors.Show("Manta — нет пароля", msg, owner: Window.GetWindow(this));
+                    return;
+                }
+
                 SessionStatus.Text = "Пароль не сохранён — запрос…";
                 var owner = Window.GetWindow(this);
                 var dlg = new PasswordPromptWindow($"{_profile.Username}@{_profile.Host}:{_profile.Port}")
@@ -175,8 +198,11 @@ public partial class RdpSessionView : UserControl, IDisposable
                     AppLog.Info($"RDP password saved for profile {_profile.Id:N}");
                 }
             }
+            else
+            {
+                AppLog.Info($"RDP credentials from {resolved.Source} for profile {_profile.Id:N}");
+            }
 
-            // Domain\user: ActiveX часто ждёт Domain + UserName отдельно.
             var user = _profile.Username;
             string? domain = null;
             var slash = user.IndexOf('\\');
@@ -190,7 +216,6 @@ public partial class RdpSessionView : UserControl, IDisposable
             AppLog.Info($"RDP Connect host={_profile.Host} port={_profile.Port} user={_profile.Username}");
             _rdp.Connect(_profile.Host, user, password!, _profile.Port, domain);
 
-            // Если через 5 с всё ещё не online — подсказать.
             var rdp = _rdp;
             _ = Task.Run(async () =>
             {
@@ -199,21 +224,17 @@ public partial class RdpSessionView : UserControl, IDisposable
                 {
                     if (_disposed || rdp is null || rdp.IsSessionConnected || _connectedOnce)
                         return;
-                    SessionStatus.Text =
+                    var tip =
                         $"Нет ответа от {_profile.Host}:{_profile.Port}. Проверьте сеть, порт, NLA и что RDP включён на сервере.";
+                    SessionStatus.Text = tip;
                 });
             });
         }
         catch (Exception ex)
         {
-            AppLog.Error("RDP connect failed", ex);
-            SessionStatus.Text = $"Ошибка RDP: {RdpControl.FormatInitError(ex)}";
-            MessageBox.Show(
-                Window.GetWindow(this),
-                SessionStatus.Text,
-                "Manta — RDP",
-                MessageBoxButton.OK,
-                MessageBoxImage.Warning);
+            var text = $"Ошибка RDP: {RdpControl.FormatInitError(ex)}";
+            SessionStatus.Text = text;
+            UiErrors.Show("Manta — RDP", text, ex, Window.GetWindow(this));
         }
     }
 

@@ -6,8 +6,13 @@ namespace Manta.Services;
 public sealed class SessionFactory
 {
     private readonly CredentialStore _secrets;
+    private readonly CredentialResolver _credentials;
 
-    public SessionFactory(CredentialStore secrets) => _secrets = secrets;
+    public SessionFactory(CredentialStore secrets, VaultStore vault)
+    {
+        _secrets = secrets;
+        _credentials = new CredentialResolver(secrets, vault);
+    }
 
     public ServerSession CreateSshSession(ConnectionProfile profile)
     {
@@ -24,8 +29,15 @@ public sealed class SessionFactory
             return new ServerSession(profile.Host, profile.Port, profile.Username, keyBytes, passphrase);
         }
 
-        var password = _secrets.GetPassword(profile.Id)
-                       ?? throw new InvalidOperationException("Пароль не сохранён. Отредактируйте профиль.");
-        return new ServerSession(profile.Host, profile.Port, profile.Username, password);
+        var resolved = _credentials.ResolvePassword(profile);
+        if (string.IsNullOrEmpty(resolved.Password))
+        {
+            throw new InvalidOperationException(
+                $"Пароль не найден ({resolved.Source}). " +
+                "Свяжите профиль с учёткой в хранилище или сохраните пароль в профиле.");
+        }
+
+        AppLog.Info($"SSH credentials from {resolved.Source} for profile {profile.Id:N}");
+        return new ServerSession(profile.Host, profile.Port, profile.Username, resolved.Password);
     }
 }

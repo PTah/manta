@@ -23,7 +23,7 @@ public partial class MainWindow : Window
         InitializeComponent();
         _settings = settings ?? AppSettings.Load();
         _profiles = new ProfileRepository(_secrets);
-        _sessions = new SessionFactory(_secrets);
+        _sessions = new SessionFactory(_secrets, _vault);
         DataPathHint.Text = $"Edition: {AppEdition.Label} · Данные: {AppPaths.Root}";
         RefreshProfiles();
         Closed += (_, _) => DisposeSessionTabs();
@@ -72,18 +72,25 @@ public partial class MainWindow : Window
         if (ProfilesList.SelectedItem is not ConnectionProfile selected)
             return;
 
-        UserControl view = selected.Kind == ConnectionKind.Ssh
-            ? new SshSessionView(selected, _sessions, _knownHosts, _settings)
-            : new RdpSessionView(selected, _secrets);
-
-        var tab = new TabItem
+        try
         {
-            Header = $"{selected.KindLabel}: {selected.DisplayTitle}",
-            Content = view,
-            Tag = view
-        };
-        SessionsTabs.Items.Add(tab);
-        SessionsTabs.SelectedItem = tab;
+            UserControl view = selected.Kind == ConnectionKind.Ssh
+                ? new SshSessionView(selected, _sessions, _knownHosts, _settings)
+                : new RdpSessionView(selected, _secrets, _vault);
+
+            var tab = new TabItem
+            {
+                Header = $"{selected.KindLabel}: {selected.DisplayTitle}",
+                Content = view,
+                Tag = view
+            };
+            SessionsTabs.Items.Add(tab);
+            SessionsTabs.SelectedItem = tab;
+        }
+        catch (Exception ex)
+        {
+            UiErrors.Show("Manta — сессия", "Не удалось открыть профиль.", ex, this);
+        }
     }
 
     private void CloseTab_Click(object sender, RoutedEventArgs e)

@@ -41,15 +41,21 @@
                 <TextBox x:Name="PortBox" Margin="0,0,0,10" Text="3389" />
 
                 <TextBlock Text="Учётка из хранилища" Margin="0,0,0,4" />
-                <DockPanel Margin="0,0,0,10">
+                <DockPanel Margin="0,0,0,4">
                     <Button DockPanel.Dock="Right"
                             Content="Подставить"
                             Width="100"
                             Margin="6,0,0,0"
                             Click="ApplyVault_Click" />
                     <ComboBox x:Name="VaultBox"
-                              DisplayMemberPath="DisplayTitle" />
+                              DisplayMemberPath="DisplayTitle"
+                              SelectionChanged="VaultBox_OnSelectionChanged" />
                 </DockPanel>
+                <TextBlock x:Name="VaultLinkHint"
+                           TextWrapping="Wrap"
+                           Foreground="{DynamicResource App.FgDim}"
+                           FontSize="11"
+                           Margin="0,0,0,10" />
 
                 <TextBlock Text="Пользователь" Margin="0,0,0,4" />
                 <TextBox x:Name="UserBox" Margin="0,0,0,10" />

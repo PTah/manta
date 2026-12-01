@@ -62,6 +62,7 @@ public partial class SshSessionView : UserControl, IDisposable
         catch (Exception ex)
         {
             SessionStatus.Text = $"Ошибка: {ex.Message}";
+            UiErrors.Show("Manta — SSH", "Не удалось подключиться.", ex, Window.GetWindow(this));
         }
     }
 

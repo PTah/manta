@@ -9,6 +9,7 @@ public partial class ProfileEditWindow : Window
 {
     private readonly VaultStore _vault;
     private bool _ready;
+    private bool _suppressVaultSelect;
 
     public ConnectionProfile Profile { get; private set; }
     public string? Password { get; private set; }
@@ -24,7 +25,6 @@ public partial class ProfileEditWindow : Window
         InitializeComponent();
         _vault = vault ?? new VaultStore();
         Profile = existing?.Clone() ?? new ConnectionProfile();
-        _ready = true;
 
         CategoryBox.ItemsSource = (categories ?? Array.Empty<string>())
             .Where(c => !string.IsNullOrWhiteSpace(c))
@@ -36,7 +36,9 @@ public partial class ProfileEditWindow : Window
         VaultBox.ItemsSource = _vault.All.ToList();
 
         LoadFromProfile();
-        AppLog.Info($"ProfileEditWindow opened (edit={existing is not null})");
+        _ready = true;
+        UpdateVaultHint();
+        AppLog.Info($"ProfileEditWindow opened (edit={existing is not null}, vaultId={Profile.VaultCredentialId})");
     }
 
     private void LoadFromProfile()
@@ -53,10 +55,32 @@ public partial class ProfileEditWindow : Window
         SelectKind(Profile.Kind);
         AuthBox.SelectedIndex = Profile.Auth == AuthKind.PrivateKey ? 1 : 0;
 
-        SecretHint.Text = Profile.HasPasswordSecret || Profile.HasPassphraseSecret
-            ? "Секреты профиля уже сохранены через DPAPI. Пустое поле пароля/passphrase не затирает их."
-            : "Пароли профиля шифруются DPAPI (CurrentUser) и не пишутся в profiles.json.";
+        _suppressVaultSelect = true;
+        try
+        {
+            VaultCredential? match = null;
+            if (Profile.VaultCredentialId is Guid vaultId && vaultId != Guid.Empty)
+                match = _vault.All.FirstOrDefault(v => v.Id == vaultId);
+            else if (!string.IsNullOrWhiteSpace(Profile.Username))
+            {
+                var byUser = _vault.All
+                    .Where(v => string.Equals(v.Username, Profile.Username, StringComparison.OrdinalIgnoreCase))
+                    .ToList();
+                if (byUser.Count == 1)
+                {
+                    match = byUser[0];
+                    Profile.VaultCredentialId = match.Id;
+                }
+            }
 
+            VaultBox.SelectedItem = match;
+        }
+        finally
+        {
+            _suppressVaultSelect = false;
+        }
+
+        UpdateSecretHint();
         UpdateVisibility();
     }
 
@@ -122,6 +146,21 @@ public partial class ProfileEditWindow : Window
         ClearPassphraseBox.Visibility = keyVis;
     }
 
+    private void VaultBox_OnSelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (!_ready || _suppressVaultSelect)
+            return;
+
+        if (VaultBox.SelectedItem is VaultCredential entry)
+            ApplyVaultEntry(entry, fillPasswordBox: false);
+        else
+        {
+            Profile.VaultCredentialId = null;
+            UpdateVaultHint();
+            UpdateSecretHint();
+        }
+    }
+
     private void ApplyVault_Click(object sender, RoutedEventArgs e)
     {
         if (VaultBox.SelectedItem is not VaultCredential entry)
@@ -130,16 +169,71 @@ public partial class ProfileEditWindow : Window
             return;
         }
 
+        ApplyVaultEntry(entry, fillPasswordBox: true);
+    }
+
+    private void ApplyVaultEntry(VaultCredential entry, bool fillPasswordBox)
+    {
+        Profile.VaultCredentialId = entry.Id;
         UserBox.Text = entry.Username;
-        var pwd = _vault.GetPassword(entry.Id);
-        if (!string.IsNullOrEmpty(pwd))
+
+        if (fillPasswordBox)
         {
-            PasswordBox.Password = pwd;
-            ClearPasswordBox.IsChecked = false;
+            var pwd = _vault.GetPassword(entry.Id);
+            if (!string.IsNullOrEmpty(pwd))
+            {
+                PasswordBox.Password = pwd;
+                ClearPasswordBox.IsChecked = false;
+            }
+            else
+            {
+                MessageBox.Show(
+                    this,
+                    $"Учётка «{entry.DisplayTitle}» связана, но в хранилище нет пароля.\n" +
+                    "Откройте Настройки → хранилище и задайте пароль для этой учётки.",
+                    "Manta — хранилище",
+                    MessageBoxButton.OK,
+                    MessageBoxImage.Warning);
+            }
         }
 
         if (string.IsNullOrWhiteSpace(NameBox.Text))
             NameBox.Text = entry.Title;
+
+        UpdateVaultHint();
+        UpdateSecretHint();
+    }
+
+    private void UpdateVaultHint()
+    {
+        if (VaultLinkHint is null)
+            return;
+
+        if (Profile.VaultCredentialId is Guid id && id != Guid.Empty)
+        {
+            var title = (VaultBox.SelectedItem as VaultCredential)?.DisplayTitle ?? id.ToString("N")[..8];
+            VaultLinkHint.Text =
+                $"Связано с хранилищем: {title}. При подключении пароль берётся оттуда — запроса пароля не будет.";
+        }
+        else
+        {
+            VaultLinkHint.Text =
+                "Если выбрать учётку — профиль сохранит связь (VaultCredentialId). Пароль при подключении читается из vault.";
+        }
+    }
+
+    private void UpdateSecretHint()
+    {
+        if (Profile.VaultCredentialId is Guid id && id != Guid.Empty)
+        {
+            SecretHint.Text =
+                "Пароль профиля необязателен: при подключении используется учётка из хранилища (DPAPI).";
+            return;
+        }
+
+        SecretHint.Text = Profile.HasPasswordSecret || Profile.HasPassphraseSecret
+            ? "Секреты профиля уже сохранены через DPAPI. Пустое поле пароля/passphrase не затирает их."
+            : "Пароли профиля шифруются DPAPI (CurrentUser) и не пишутся в profiles.json.";
     }
 
     private void BrowseKey_Click(object sender, RoutedEventArgs e)
@@ -185,10 +279,35 @@ public partial class ProfileEditWindow : Window
             ? (string.IsNullOrWhiteSpace(KeyPathBox.Text) ? null : KeyPathBox.Text.Trim())
             : null;
 
+        Profile.VaultCredentialId = VaultBox.SelectedItem is VaultCredential selected
+            ? selected.Id
+            : null;
+
         if (Profile.Auth == AuthKind.PrivateKey && string.IsNullOrWhiteSpace(Profile.PrivateKeyPath))
         {
             MessageBox.Show(this, "Укажите путь к приватному ключу.", "Manta", MessageBoxButton.OK, MessageBoxImage.Warning);
             return;
+        }
+
+        if (Profile.VaultCredentialId is Guid vaultId)
+        {
+            var entry = _vault.All.FirstOrDefault(v => v.Id == vaultId);
+            if (entry is null)
+            {
+                MessageBox.Show(this, "Выбранная учётка хранилища больше не существует.", "Manta", MessageBoxButton.OK, MessageBoxImage.Warning);
+                return;
+            }
+
+            if (string.IsNullOrEmpty(_vault.GetPassword(vaultId)) && string.IsNullOrEmpty(PasswordBox.Password) && !Profile.HasPasswordSecret)
+            {
+                MessageBox.Show(
+                    this,
+                    $"В хранилище «{entry.DisplayTitle}» нет пароля.\nЗадайте пароль в Настройки → хранилище или введите пароль в этом окне.",
+                    "Manta",
+                    MessageBoxButton.OK,
+                    MessageBoxImage.Warning);
+                return;
+            }
         }
 
         Password = string.IsNullOrEmpty(PasswordBox.Password) ? null : PasswordBox.Password;

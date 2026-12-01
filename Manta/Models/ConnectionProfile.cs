@@ -11,6 +11,10 @@ public sealed class ConnectionProfile
     public string Username { get; set; } = string.Empty;
     public AuthKind Auth { get; set; } = AuthKind.Password;
     public string? PrivateKeyPath { get; set; }
+
+    /// <summary>Связь с учёткой из хранилища — пароль берётся оттуда при подключении.</summary>
+    public Guid? VaultCredentialId { get; set; }
+
     public bool HasPasswordSecret { get; set; }
     public bool HasPassphraseSecret { get; set; }
     public DateTimeOffset UpdatedAt { get; set; } = DateTimeOffset.UtcNow;
@@ -31,6 +35,7 @@ public sealed class ConnectionProfile
         Username = Username,
         Auth = Auth,
         PrivateKeyPath = PrivateKeyPath,
+        VaultCredentialId = VaultCredentialId,
         HasPasswordSecret = HasPasswordSecret,
         HasPassphraseSecret = HasPassphraseSecret,
         UpdatedAt = UpdatedAt
