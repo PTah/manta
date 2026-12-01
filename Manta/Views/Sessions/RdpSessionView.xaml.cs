@@ -4,6 +4,7 @@ using System.Windows.Media;
 using Manta.Infrastructure.Rdp;
 using Manta.Models;
 using Manta.Services;
+using Manta.Views;
 
 namespace Manta.Views.Sessions;
 
@@ -30,10 +31,13 @@ public partial class RdpSessionView : UserControl, IDisposable
         if (!TryCreateControl())
             return;
 
-        // Небольшая отсрочка, чтобы ActiveX успел отрисоваться.
         Dispatcher.BeginInvoke(async () =>
         {
-            await Task.Delay(200);
+            await Task.Delay(300);
+            // Ждём, пока AxHost отдаст OCX (AttachInterfaces).
+            for (var i = 0; i < 20 && _rdp is not null && !_rdp.IsOcxReady; i++)
+                await Task.Delay(100);
+
             TryConnect();
         }, System.Windows.Threading.DispatcherPriority.Loaded);
     }
@@ -63,7 +67,6 @@ public partial class RdpSessionView : UserControl, IDisposable
                     : $"Отключено ({code}): {reason}";
             });
 
-            // CreateHandle/CoCreate произойдёт при присвоении Child — ловим сразу.
             try
             {
                 RdpHost.Child = rdp;
@@ -75,6 +78,7 @@ public partial class RdpSessionView : UserControl, IDisposable
             }
 
             _rdp = rdp;
+            SessionStatus.Text = $"RDP ActiveX готов ({clsid[..8]}…)";
             return true;
         }
         catch (Exception ex)
@@ -142,16 +146,74 @@ public partial class RdpSessionView : UserControl, IDisposable
             if (_rdp.IsSessionConnected)
                 return;
 
-            var password = _secrets.GetPassword(_profile.Id)
-                           ?? throw new InvalidOperationException("Пароль RDP не сохранён. Отредактируйте профиль.");
+            if (!_rdp.IsOcxReady)
+            {
+                SessionStatus.Text = "RDP ActiveX ещё инициализируется… нажмите «Подключить» через секунду.";
+                return;
+            }
 
-            SessionStatus.Text = $"Подключение к {_profile.Host}…";
-            _rdp.Connect(_profile.Host, _profile.Username, password, _profile.Port);
+            var password = _secrets.GetPassword(_profile.Id);
+            if (string.IsNullOrEmpty(password))
+            {
+                SessionStatus.Text = "Пароль не сохранён — запрос…";
+                var owner = Window.GetWindow(this);
+                var dlg = new PasswordPromptWindow($"{_profile.Username}@{_profile.Host}:{_profile.Port}")
+                {
+                    Owner = owner
+                };
+                if (dlg.ShowDialog() != true || string.IsNullOrEmpty(dlg.Password))
+                {
+                    SessionStatus.Text = "Подключение отменено: нет пароля.";
+                    return;
+                }
+
+                password = dlg.Password;
+                if (dlg.SavePassword)
+                {
+                    _secrets.SetPassword(_profile.Id, password);
+                    _profile.HasPasswordSecret = true;
+                    AppLog.Info($"RDP password saved for profile {_profile.Id:N}");
+                }
+            }
+
+            // Domain\user: ActiveX часто ждёт Domain + UserName отдельно.
+            var user = _profile.Username;
+            string? domain = null;
+            var slash = user.IndexOf('\\');
+            if (slash > 0)
+            {
+                domain = user[..slash];
+                user = user[(slash + 1)..];
+            }
+
+            SessionStatus.Text = $"Подключение к {_profile.Host}:{_profile.Port}…";
+            AppLog.Info($"RDP Connect host={_profile.Host} port={_profile.Port} user={_profile.Username}");
+            _rdp.Connect(_profile.Host, user, password!, _profile.Port, domain);
+
+            // Если через 5 с всё ещё не online — подсказать.
+            var rdp = _rdp;
+            _ = Task.Run(async () =>
+            {
+                await Task.Delay(5000);
+                SafeUi(() =>
+                {
+                    if (_disposed || rdp is null || rdp.IsSessionConnected || _connectedOnce)
+                        return;
+                    SessionStatus.Text =
+                        $"Нет ответа от {_profile.Host}:{_profile.Port}. Проверьте сеть, порт, NLA и что RDP включён на сервере.";
+                });
+            });
         }
         catch (Exception ex)
         {
             AppLog.Error("RDP connect failed", ex);
             SessionStatus.Text = $"Ошибка RDP: {RdpControl.FormatInitError(ex)}";
+            MessageBox.Show(
+                Window.GetWindow(this),
+                SessionStatus.Text,
+                "Manta — RDP",
+                MessageBoxButton.OK,
+                MessageBoxImage.Warning);
         }
     }
 

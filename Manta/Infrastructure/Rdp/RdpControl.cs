@@ -72,6 +72,8 @@ public sealed class RdpControl : AxHost
 
     public static bool IsAvailable() => ResolveClsid() is not null;
 
+    public bool IsOcxReady => _ocx is not null;
+
     public bool IsSessionConnected => GetConnectedState() == 1;
 
     protected override void AttachInterfaces()
@@ -92,20 +94,28 @@ public sealed class RdpControl : AxHost
         base.Dispose(disposing);
     }
 
-    public void Connect(string server, string username, string password, int port = 3389)
+    public void Connect(string server, string username, string password, int port = 3389, string? domain = null)
     {
         if (_ocx is null)
             throw new InvalidOperationException("RDP ActiveX ещё не инициализирован (дождитесь Loaded).");
 
+        // Размер контрола до Connect — иначе часто «белый экран» без реального connect.
+        if (Width < 100) Width = 1280;
+        if (Height < 100) Height = 720;
+
         dynamic rdp = _ocx;
         rdp.Server = server;
         rdp.UserName = username;
+        if (!string.IsNullOrWhiteSpace(domain))
+            TrySet(rdp, "Domain", domain);
 
         dynamic adv = GetAdvancedSettings(rdp);
         TrySet(adv, "RDPPort", port);
         TrySet(adv, "ClearTextPassword", password);
         TrySet(adv, "SmartSizing", true);
         TrySet(adv, "EnableCredSspSupport", true);
+        TrySet(adv, "NegotiateSecurityLayer", true);
+        TrySet(adv, "AuthenticationLevel", 2); // connect even if auth fails warning
         TrySet(adv, "RedirectClipboard", true);
         TrySet(adv, "RedirectDrives", false);
 
