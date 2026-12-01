@@ -16,7 +16,10 @@ public partial class MainWindow : Window
     private readonly ProfileRepository _profiles;
     private readonly SessionFactory _sessions;
     private readonly KnownHostsStore _knownHosts = new();
+    private readonly OpenSessionsStore _openSessions = new();
     private readonly AppSettings _settings;
+    private bool _restoring;
+    private bool _persistReady;
 
     public MainWindow(AppSettings? settings = null)
     {
@@ -24,9 +27,20 @@ public partial class MainWindow : Window
         _settings = settings ?? AppSettings.Load();
         _profiles = new ProfileRepository(_secrets);
         _sessions = new SessionFactory(_secrets, _vault);
-        DataPathHint.Text = $"Edition: {AppEdition.Label} · Данные: {AppPaths.Root}";
         RefreshProfiles();
-        Closed += (_, _) => DisposeSessionTabs();
+        Loaded += OnLoadedOnce;
+        Closed += (_, _) =>
+        {
+            PersistOpenSessions();
+            DisposeSessionTabs();
+        };
+    }
+
+    private void OnLoadedOnce(object sender, RoutedEventArgs e)
+    {
+        Loaded -= OnLoadedOnce;
+        RestoreOpenSessions();
+        _persistReady = true;
     }
 
     private void RefreshProfiles()
@@ -59,8 +73,11 @@ public partial class MainWindow : Window
         if (confirm != MessageBoxResult.Yes)
             return;
 
+        CloseTabsForProfile(selected.Id);
+        _openSessions.Remove(selected.Id);
         _profiles.Delete(selected.Id);
         RefreshProfiles();
+        PersistOpenSessions();
     }
 
     private void OpenProfile_Click(object sender, RoutedEventArgs e) => OpenSelectedProfile();
@@ -71,45 +88,151 @@ public partial class MainWindow : Window
     {
         if (ProfilesList.SelectedItem is not ConnectionProfile selected)
             return;
+        OpenProfileSession(selected, activate: true, persist: true);
+    }
 
+    private TabItem? FindTabByProfileId(Guid profileId) =>
+        SessionsTabs.Items.OfType<TabItem>()
+            .FirstOrDefault(t => t.Tag is Guid id && id == profileId);
+
+    private bool OpenProfileSession(ConnectionProfile profile, bool activate, bool persist)
+    {
         try
         {
-            UserControl view = selected.Kind == ConnectionKind.Ssh
-                ? new SshSessionView(selected, _sessions, _knownHosts, _settings)
-                : new RdpSessionView(selected, _secrets, _vault);
+            var existing = FindTabByProfileId(profile.Id);
+            if (existing is not null)
+            {
+                if (activate)
+                    SessionsTabs.SelectedItem = existing;
+                return true;
+            }
+
+            UserControl view = profile.Kind == ConnectionKind.Ssh
+                ? new SshSessionView(profile, _sessions, _knownHosts, _settings)
+                : new RdpSessionView(profile, _secrets, _vault);
 
             var tab = new TabItem
             {
-                Header = $"{selected.KindLabel}: {selected.DisplayTitle}",
+                Header = $"{profile.KindLabel}: {profile.DisplayTitle}",
                 Content = view,
-                Tag = view
+                Tag = profile.Id
             };
             SessionsTabs.Items.Add(tab);
-            SessionsTabs.SelectedItem = tab;
+            if (activate)
+                SessionsTabs.SelectedItem = tab;
+
+            if (persist)
+                PersistOpenSessions();
+
+            return true;
         }
         catch (Exception ex)
         {
-            UiErrors.Show("Manta — сессия", "Не удалось открыть профиль.", ex, this);
+            UiErrors.Show("Manta — сессия", $"Не удалось открыть «{profile.DisplayTitle}».", ex, this);
+            return false;
         }
+    }
+
+    private void RestoreOpenSessions()
+    {
+        _restoring = true;
+        try
+        {
+            var ids = _openSessions.ProfileIds;
+            if (ids.Count == 0)
+                return;
+
+            TabItem? selected = null;
+            var opened = new List<Guid>();
+            foreach (var id in ids)
+            {
+                var profile = _profiles.Find(id);
+                if (profile is null)
+                {
+                    AppLog.Warn($"Open session skipped: profile {id:N} not found");
+                    continue;
+                }
+
+                if (!OpenProfileSession(profile, activate: false, persist: false))
+                    continue;
+
+                opened.Add(id);
+                var tab = FindTabByProfileId(id);
+                if (tab is not null && id == _openSessions.SelectedProfileId)
+                    selected = tab;
+            }
+
+            if (selected is not null)
+                SessionsTabs.SelectedItem = selected;
+            else if (SessionsTabs.Items.Count > 0)
+                SessionsTabs.SelectedIndex = SessionsTabs.Items.Count - 1;
+
+            // Убрать из файла профили, которых уже нет.
+            PersistOpenSessions();
+            AppLog.Info($"Restored {opened.Count} open session(s)");
+        }
+        catch (Exception ex)
+        {
+            UiErrors.Show("Manta", "Не удалось восстановить открытые сессии.", ex, this);
+        }
+        finally
+        {
+            _restoring = false;
+        }
+    }
+
+    private void PersistOpenSessions()
+    {
+        if (!_persistReady && !_restoring)
+            return;
+
+        try
+        {
+            var ids = SessionsTabs.Items.OfType<TabItem>()
+                .Select(t => t.Tag)
+                .OfType<Guid>()
+                .ToList();
+            Guid? selected = SessionsTabs.SelectedItem is TabItem { Tag: Guid sid } ? sid : null;
+            _openSessions.SetOpen(ids, selected);
+        }
+        catch (Exception ex)
+        {
+            AppLog.Warn("PersistOpenSessions failed: " + ex.Message);
+        }
+    }
+
+    private void SessionsTabs_OnSelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (_restoring || !_persistReady)
+            return;
+        PersistOpenSessions();
+    }
+
+    private void CloseTabsForProfile(Guid profileId)
+    {
+        foreach (var tab in SessionsTabs.Items.OfType<TabItem>().Where(t => t.Tag is Guid id && id == profileId).ToList())
+            CloseSessionTab(tab, persist: false);
     }
 
     private void CloseTab_Click(object sender, RoutedEventArgs e)
     {
         if (sender is not System.Windows.Controls.Button { Tag: TabItem tab })
             return;
+        CloseSessionTab(tab, persist: true);
+    }
 
-        if (Equals(tab.Tag, "welcome"))
-            return;
-
-        if (tab.Tag is IDisposable disposable)
+    private void CloseSessionTab(TabItem tab, bool persist)
+    {
+        if (tab.Content is IDisposable disposable)
             disposable.Dispose();
-        else if (tab.Content is IDisposable contentDisposable)
-            contentDisposable.Dispose();
 
         var index = SessionsTabs.Items.IndexOf(tab);
         SessionsTabs.Items.Remove(tab);
         if (SessionsTabs.Items.Count > 0)
             SessionsTabs.SelectedIndex = Math.Max(0, index - 1);
+
+        if (persist)
+            PersistOpenSessions();
     }
 
     private void Settings_Click(object sender, RoutedEventArgs e)
@@ -142,8 +265,7 @@ public partial class MainWindow : Window
         }
         catch (Exception ex)
         {
-            AppLog.Error("EditAndSave failed", ex);
-            MessageBox.Show(this, $"{ex.Message}\n\nЛог: {AppLog.CurrentFile}", "Manta", MessageBoxButton.OK, MessageBoxImage.Error);
+            UiErrors.Show("Manta", "Не удалось сохранить профиль.", ex, this);
         }
     }
 
@@ -191,8 +313,7 @@ public partial class MainWindow : Window
         }
         catch (Exception ex)
         {
-            AppLog.Error("Update failed", ex);
-            MessageBox.Show(this, ex.Message, "Manta", MessageBoxButton.OK, MessageBoxImage.Error);
+            UiErrors.Show("Manta — обновление", "Сбой обновления.", ex, this);
         }
     }
 
@@ -200,9 +321,7 @@ public partial class MainWindow : Window
     {
         foreach (var item in SessionsTabs.Items.OfType<TabItem>())
         {
-            if (item.Tag is IDisposable disposable)
-                disposable.Dispose();
-            else if (item.Content is IDisposable contentDisposable)
+            if (item.Content is IDisposable contentDisposable)
                 contentDisposable.Dispose();
         }
     }

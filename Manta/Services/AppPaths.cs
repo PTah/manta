@@ -10,6 +10,7 @@ public static class AppPaths
     public static string VaultSecretsDir => Path.Combine(SecretsDir, "vault");
     public static string KnownHostsFile => Path.Combine(Root, "known_hosts");
     public static string SettingsFile => Path.Combine(Root, "settings.json");
+    public static string OpenSessionsFile => Path.Combine(Root, "open-sessions.json");
     public static string ThemesDir => Path.Combine(Root, "themes");
     public static string LogsDir => Path.Combine(Root, "logs");
     public static string UpdateConfigFile => Path.Combine(Root, "update-config.json");

@@ -50,7 +50,8 @@
 
             <TabControl x:Name="SessionsTabs"
                         Grid.Column="2"
-                        Margin="8">
+                        Margin="8"
+                        SelectionChanged="SessionsTabs_OnSelectionChanged">
                 <TabControl.Resources>
                     <Style TargetType="TabItem">
                         <Setter Property="Template">
@@ -88,16 +89,6 @@
                         </Setter>
                     </Style>
                 </TabControl.Resources>
-
-                <TabItem Header="Добро пожаловать" Tag="welcome">
-                    <StackPanel Margin="24" MaxWidth="680" HorizontalAlignment="Left">
-                        <TextBlock Text="Manta" FontSize="32" FontWeight="Bold" Margin="0,0,0,8" />
-                        <TextBlock TextWrapping="Wrap" FontSize="14" LineHeight="22"
-                                   Foreground="{DynamicResource App.FgMuted}"
-                                   Text="Профили, хранилище учёток (DPAPI), SSH+xterm+SFTP, RDP, темы, обновления." />
-                        <TextBlock x:Name="DataPathHint" Margin="0,16,0,0" Foreground="{DynamicResource App.FgDim}" FontSize="12" />
-                    </StackPanel>
-                </TabItem>
             </TabControl>
         </Grid>
     </DockPanel>
