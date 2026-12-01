@@ -49,7 +49,13 @@ internal static class Program
         catch (Exception ex)
         {
             if (!silent)
-                MessageBox.Show(ex.ToString(), "Manta Setup", MessageBoxButtons.OK, MessageBoxIcon.Error);
+            {
+                var text = ex is IOException
+                    ? "Не удалось записать файлы — вероятно, Manta запущена.\n" +
+                      "Закройте Manta и повторите установку.\n\n" + ex.Message
+                    : ex.ToString();
+                MessageBox.Show(text, "Manta Setup", MessageBoxButtons.OK, MessageBoxIcon.Error);
+            }
             return 1;
         }
     }
@@ -57,10 +63,12 @@ internal static class Program
     private static void Install(string dir, bool silent)
     {
         Directory.CreateDirectory(dir);
+        StopRunningInstances(dir, silent);
+
         var zipPath = ExtractPayloadZip();
         try
         {
-            ZipFile.ExtractToDirectory(zipPath, dir, overwriteFiles: true);
+            ExtractZipWithRetry(zipPath, dir);
             File.WriteAllText(Path.Combine(dir, "installed.flag"), "installed\n");
             try { File.Delete(Path.Combine(dir, "portable.flag")); } catch { /* ignore */ }
 
@@ -71,7 +79,6 @@ internal static class Program
             CreateShortcut(exe);
             WriteUninstallRegistry(dir, exe);
 
-            // update-config рядом с данными installed-edition
             var data = Path.Combine(
                 Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Manta");
             Directory.CreateDirectory(data);
@@ -93,6 +100,158 @@ internal static class Program
         }
     }
 
+    private static void StopRunningInstances(string installDir, bool silent)
+    {
+        var running = FindMantaProcesses(installDir).ToList();
+        if (running.Count == 0)
+            return;
+
+        if (!silent)
+        {
+            var ask = MessageBox.Show(
+                "Manta сейчас запущена и блокирует файлы установки.\n\nЗакрыть её и продолжить?",
+                "Manta Setup",
+                MessageBoxButtons.YesNo,
+                MessageBoxIcon.Warning);
+            if (ask != DialogResult.Yes)
+                throw new IOException("Установка отменена: Manta всё ещё запущена.");
+        }
+
+        foreach (var p in running)
+        {
+            try
+            {
+                if (!p.HasExited)
+                {
+                    p.CloseMainWindow();
+                    if (!p.WaitForExit(3000))
+                        p.Kill(entireProcessTree: true);
+                }
+            }
+            catch
+            {
+                try { p.Kill(entireProcessTree: true); } catch { /* ignore */ }
+            }
+            finally
+            {
+                p.Dispose();
+            }
+        }
+
+        // Дать ОС отпустить хэндлы DLL.
+        Thread.Sleep(800);
+
+        // Повторная проверка
+        var left = FindMantaProcesses(installDir).ToList();
+        foreach (var p in left)
+        {
+            try { p.Kill(entireProcessTree: true); } catch { /* ignore */ }
+            p.Dispose();
+        }
+        if (left.Count > 0)
+            Thread.Sleep(500);
+    }
+
+    private static IEnumerable<Process> FindMantaProcesses(string installDir)
+    {
+        var fullInstall = Path.GetFullPath(installDir)
+            .TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar)
+            + Path.DirectorySeparatorChar;
+
+        foreach (var p in Process.GetProcesses())
+        {
+            var keep = false;
+            try
+            {
+                // Не трогаем сам Setup.
+                if (p.Id == Environment.ProcessId)
+                    continue;
+
+                var name = p.ProcessName;
+                if (name.Equals("Manta", StringComparison.OrdinalIgnoreCase) ||
+                    name.Equals("Uninstall Manta", StringComparison.OrdinalIgnoreCase))
+                {
+                    keep = true;
+                }
+                else
+                {
+                    string? path = null;
+                    try { path = p.MainModule?.FileName; } catch { /* access denied */ }
+                    if (!string.IsNullOrEmpty(path))
+                    {
+                        var full = Path.GetFullPath(path);
+                        if (full.StartsWith(fullInstall, StringComparison.OrdinalIgnoreCase))
+                            keep = true;
+                    }
+                }
+            }
+            catch
+            {
+                keep = false;
+            }
+
+            if (keep)
+                yield return p;
+            else
+                p.Dispose();
+        }
+    }
+
+    private static void ExtractZipWithRetry(string zipPath, string dir)
+    {
+        // Распаковка по файлам с повтором — ZipFile.ExtractToDirectory падает на первом locked DLL.
+        using var zip = ZipFile.OpenRead(zipPath);
+        foreach (var entry in zip.Entries)
+        {
+            var dest = Path.GetFullPath(Path.Combine(dir, entry.FullName));
+            if (!dest.StartsWith(Path.GetFullPath(dir), StringComparison.OrdinalIgnoreCase))
+                throw new InvalidOperationException("Некорректный путь в архиве: " + entry.FullName);
+
+            if (string.IsNullOrEmpty(entry.Name))
+            {
+                Directory.CreateDirectory(dest);
+                continue;
+            }
+
+            Directory.CreateDirectory(Path.GetDirectoryName(dest)!);
+            ExtractEntryWithRetry(entry, dest);
+        }
+    }
+
+    private static void ExtractEntryWithRetry(ZipArchiveEntry entry, string dest)
+    {
+        const int attempts = 8;
+        for (var i = 1; i <= attempts; i++)
+        {
+            try
+            {
+                // Пишем во временный файл, затем заменяем — меньше шансов оставить полубитый DLL.
+                var tmp = dest + ".setup-new";
+                entry.ExtractToFile(tmp, overwrite: true);
+                if (File.Exists(dest))
+                {
+                    try { File.Delete(dest); }
+                    catch (IOException) when (i < attempts)
+                    {
+                        try { File.Delete(tmp); } catch { /* ignore */ }
+                        Thread.Sleep(250 * i);
+                        continue;
+                    }
+                }
+
+                File.Move(tmp, dest, overwrite: true);
+                return;
+            }
+            catch (IOException) when (i < attempts)
+            {
+                Thread.Sleep(250 * i);
+            }
+        }
+
+        // Последняя попытка — пусть бросит исходное исключение.
+        entry.ExtractToFile(dest, overwrite: true);
+    }
+
     private static void Uninstall(string dir, bool silent)
     {
         if (!silent)
@@ -105,6 +264,8 @@ internal static class Program
             if (ask != DialogResult.Yes)
                 return;
         }
+
+        StopRunningInstances(dir, silent: true);
 
         foreach (var lnk in ShortcutPaths())
         {
@@ -158,7 +319,6 @@ internal static class Program
 
     private static void CreateShortcut(string exePath)
     {
-        // WScript.Shell COM — без лишних NuGet.
         var shellType = Type.GetTypeFromProgID("WScript.Shell")
                         ?? throw new InvalidOperationException("WScript.Shell недоступен");
         dynamic shell = Activator.CreateInstance(shellType)!;
@@ -185,7 +345,6 @@ internal static class Program
     private static void WriteUninstallRegistry(string dir, string exePath)
     {
         var setup = Environment.ProcessPath ?? Path.Combine(dir, "Manta.Setup.exe");
-        // копируем setup рядом для uninstall
         var setupCopy = Path.Combine(dir, "Uninstall Manta.exe");
         try { File.Copy(setup, setupCopy, overwrite: true); } catch { setupCopy = setup; }
 
