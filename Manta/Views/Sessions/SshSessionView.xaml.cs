@@ -1,9 +1,9 @@
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Input;
 using Manta.Infrastructure.Ssh;
 using Manta.Models;
 using Manta.Services;
-
 namespace Manta.Views.Sessions;
 
 public partial class SshSessionView : UserControl, IDisposable
@@ -11,6 +11,7 @@ public partial class SshSessionView : UserControl, IDisposable
     private readonly ConnectionProfile _profile;
     private readonly SessionFactory _factory;
     private ServerSession? _session;
+    private string _remotePath = "/";
     private int _cols = 80;
     private int _rows = 24;
     private bool _disposed;
@@ -20,6 +21,7 @@ public partial class SshSessionView : UserControl, IDisposable
         InitializeComponent();
         _profile = profile;
         _factory = factory;
+        PathBox.Text = _remotePath;
         Terminal.InputReceived += OnInput;
         Terminal.TerminalSizeChanged += OnSize;
         Loaded += OnLoadedOnce;
@@ -36,12 +38,16 @@ public partial class SshSessionView : UserControl, IDisposable
         try
         {
             SessionStatus.Text = $"Подключение к {_profile.Host}…";
+            TransferStatus.Text = string.Empty;
             _session?.Dispose();
             _session = _factory.CreateSshSession(_profile);
             _session.TerminalDataReceived += OnData;
             _session.TerminalError += OnError;
             await _session.ConnectAsync(_cols, _rows);
             SessionStatus.Text = $"SSH {_profile.Username}@{_profile.Host}:{_profile.Port} · online";
+            _remotePath = "/";
+            PathBox.Text = _remotePath;
+            await RefreshFilesAsync();
         }
         catch (Exception ex)
         {
@@ -49,14 +55,125 @@ public partial class SshSessionView : UserControl, IDisposable
         }
     }
 
-    public async Task ReconnectAsync()
+    public Task ReconnectAsync() => ConnectAsync();
+
+    private async Task RefreshFilesAsync()
     {
-        SessionStatus.Text = "Переподключение…";
-        await ConnectAsync();
+        if (_session is null || !_session.IsSftpConnected)
+            return;
+
+        try
+        {
+            var items = await _session.GetDirectoryItemsAsync(_remotePath);
+            var mapped = items.Select(f => new RemoteFileItem
+            {
+                Name = f.Name,
+                FullPath = f.FullName.Replace('\\', '/'),
+                IsDirectory = f.IsDirectory,
+                Length = f.Attributes.Size
+            }).ToList();
+
+            FilesGrid.ItemsSource = mapped;
+            PathBox.Text = _remotePath;
+            TransferStatus.Text = $"{mapped.Count} объектов";
+        }
+        catch (Exception ex)
+        {
+            TransferStatus.Text = $"SFTP: {ex.Message}";
+        }
     }
 
-    private void OnData(byte[] data) =>
-        Dispatcher.Invoke(() => Terminal.WriteBytes(data));
+    private async void RefreshFiles_Click(object sender, RoutedEventArgs e) => await RefreshFilesAsync();
+
+    private async void UpDir_Click(object sender, RoutedEventArgs e)
+    {
+        if (_remotePath is "/" or "")
+            return;
+
+        var trimmed = _remotePath.TrimEnd('/');
+        var idx = trimmed.LastIndexOf('/');
+        _remotePath = idx <= 0 ? "/" : trimmed[..idx];
+        await RefreshFilesAsync();
+    }
+
+    private async void PathBox_OnKeyDown(object sender, System.Windows.Input.KeyEventArgs e)
+    {
+        if (e.Key != Key.Enter)
+            return;
+        _remotePath = NormalizeRemote(PathBox.Text);
+        await RefreshFilesAsync();
+    }
+
+    private async void FilesGrid_OnMouseDoubleClick(object sender, MouseButtonEventArgs e)
+    {
+        if (FilesGrid.SelectedItem is not RemoteFileItem item)
+            return;
+
+        if (item.IsDirectory)
+        {
+            _remotePath = item.FullPath;
+            await RefreshFilesAsync();
+            return;
+        }
+
+        await DownloadItemAsync(item);
+    }
+
+    private async void Download_Click(object sender, RoutedEventArgs e)
+    {
+        if (FilesGrid.SelectedItem is RemoteFileItem { IsDirectory: false } item)
+            await DownloadItemAsync(item);
+    }
+
+    private async void Upload_Click(object sender, RoutedEventArgs e)
+    {
+        if (_session is null)
+            return;
+
+        var dlg = new Microsoft.Win32.OpenFileDialog { Title = "Загрузить на сервер" };
+        if (dlg.ShowDialog() != true)
+            return;
+
+        var remote = CombineRemote(_remotePath, Path.GetFileName(dlg.FileName));
+        try
+        {
+            TransferStatus.Text = $"Загрузка → {remote}";
+            await _session.UploadFileAsync(dlg.FileName, remote);
+            TransferStatus.Text = $"Загружено: {Path.GetFileName(dlg.FileName)}";
+            await RefreshFilesAsync();
+        }
+        catch (Exception ex)
+        {
+            TransferStatus.Text = $"Upload: {ex.Message}";
+        }
+    }
+
+    private async Task DownloadItemAsync(RemoteFileItem item)
+    {
+        if (_session is null)
+            return;
+
+        var dlg = new Microsoft.Win32.SaveFileDialog
+        {
+            Title = "Скачать файл",
+            FileName = item.Name
+        };
+        if (dlg.ShowDialog() != true)
+            return;
+
+        try
+        {
+            TransferStatus.Text = $"Скачивание {item.Name}…";
+            await _session.DownloadFileAsync(item.FullPath, dlg.FileName);
+            TransferStatus.Text = $"Скачано: {item.Name}";
+        }
+        catch (Exception ex)
+        {
+            TransferStatus.Text = $"Download: {ex.Message}";
+        }
+    }
+
+    private void OnData(byte[] data) => Dispatcher.Invoke(() => Terminal.WriteBytes(data));
 
     private void OnError(string message) =>
         Dispatcher.Invoke(() => SessionStatus.Text = $"Ошибка потока: {message}");
@@ -69,6 +186,22 @@ public partial class SshSessionView : UserControl, IDisposable
         _rows = rows;
         SizeStatus.Text = $"{cols}×{rows}";
         _session?.ResizeTerminal(cols, rows, cols * 10, rows * 20);
+    }
+
+    private static string NormalizeRemote(string path)
+    {
+        path = path.Replace('\\', '/').Trim();
+        if (string.IsNullOrEmpty(path))
+            return "/";
+        if (!path.StartsWith('/'))
+            path = "/" + path;
+        return path.Length > 1 ? path.TrimEnd('/') : path;
+    }
+
+    private static string CombineRemote(string dir, string name)
+    {
+        dir = NormalizeRemote(dir);
+        return dir == "/" ? "/" + name : dir + "/" + name;
     }
 
     public void Dispose()

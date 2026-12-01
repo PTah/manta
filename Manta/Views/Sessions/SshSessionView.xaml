@@ -7,10 +7,60 @@
             <StatusBarItem>
                 <TextBlock x:Name="SessionStatus" Text="Подключение…" />
             </StatusBarItem>
+            <StatusBarItem>
+                <TextBlock x:Name="TransferStatus" Text="" Margin="12,0,0,0" />
+            </StatusBarItem>
             <StatusBarItem HorizontalAlignment="Right">
                 <TextBlock x:Name="SizeStatus" Text="" />
             </StatusBarItem>
         </StatusBar>
-        <term:XtermHost x:Name="Terminal" />
+
+        <Grid>
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition x:Name="ExplorerColumn" Width="320" />
+                <ColumnDefinition Width="4" />
+                <ColumnDefinition Width="*" />
+            </Grid.ColumnDefinitions>
+
+            <DockPanel Grid.Column="0" Margin="0,0,4,0">
+                <DockPanel DockPanel.Dock="Top" Margin="0,0,0,6">
+                    <Button DockPanel.Dock="Right" Content="↻" Width="28" Margin="4,0,0,0" ToolTip="Обновить" Click="RefreshFiles_Click" />
+                    <Button DockPanel.Dock="Right" Content="↑" Width="28" Margin="4,0,0,0" ToolTip="Загрузить файл" Click="Upload_Click" />
+                    <Button DockPanel.Dock="Right" Content=".." Width="28" ToolTip="Вверх" Click="UpDir_Click" />
+                    <TextBox x:Name="PathBox" Padding="4" KeyDown="PathBox_OnKeyDown" />
+                </DockPanel>
+                <DataGrid x:Name="FilesGrid"
+                          AutoGenerateColumns="False"
+                          IsReadOnly="True"
+                          CanUserAddRows="False"
+                          HeadersVisibility="Column"
+                          SelectionMode="Single"
+                          Background="#252526"
+                          Foreground="#DDDDDD"
+                          BorderThickness="0"
+                          RowBackground="#252526"
+                          AlternatingRowBackground="#2A2A2A"
+                          GridLinesVisibility="Horizontal"
+                          HorizontalGridLinesBrush="#333333"
+                          MouseDoubleClick="FilesGrid_OnMouseDoubleClick">
+                    <DataGrid.Columns>
+                        <DataGridTextColumn Header="Имя" Binding="{Binding Name}" Width="*" />
+                        <DataGridTextColumn Header="Тип" Binding="{Binding KindText}" Width="70" />
+                        <DataGridTextColumn Header="Размер" Binding="{Binding SizeText}" Width="80" />
+                    </DataGrid.Columns>
+                    <DataGrid.ContextMenu>
+                        <ContextMenu>
+                            <MenuItem Header="Скачать…" Click="Download_Click" />
+                            <MenuItem Header="Загрузить…" Click="Upload_Click" />
+                            <MenuItem Header="Обновить" Click="RefreshFiles_Click" />
+                        </ContextMenu>
+                    </DataGrid.ContextMenu>
+                </DataGrid>
+            </DockPanel>
+
+            <GridSplitter Grid.Column="1" Width="4" HorizontalAlignment="Stretch" Background="#3E3E42" />
+
+            <term:XtermHost x:Name="Terminal" Grid.Column="2" />
+        </Grid>
     </DockPanel>
 </UserControl>
