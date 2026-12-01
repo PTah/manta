@@ -4,11 +4,9 @@
         Title="Manta — менеджер сессий RDP/SSH"
         Height="720" Width="1200"
         WindowStartupLocation="CenterScreen"
-        Icon="pack://application:,,,/Assets/app.ico"
-        Background="#1E1E1E"
-        Foreground="#DDDDDD">
+        Icon="pack://application:,,,/Assets/app.ico">
     <DockPanel>
-        <StatusBar DockPanel.Dock="Bottom" Background="#2D2D30" Foreground="#CCCCCC">
+        <StatusBar DockPanel.Dock="Bottom">
             <StatusBarItem>
                 <TextBlock x:Name="StatusText" Text="MVP: этапы 1–5" />
             </StatusBarItem>
@@ -26,7 +24,6 @@
                            Text="Профили"
                            FontSize="16"
                            FontWeight="SemiBold"
-                           Foreground="#FFFFFF"
                            Margin="0,0,0,8" />
 
                 <StackPanel DockPanel.Dock="Bottom" Margin="0,8,0,0">
@@ -36,12 +33,11 @@
                         <Button Content="Удалить" Width="70" Margin="0,0,4,0" Click="DeleteProfile_Click" />
                         <Button Content="Открыть" Width="70" Click="OpenProfile_Click" />
                     </StackPanel>
+                    <Button Content="Настройки" Click="Settings_Click" HorizontalAlignment="Stretch" Margin="0,0,0,6" />
                     <Button Content="Проверить обновления" Click="CheckUpdates_Click" HorizontalAlignment="Stretch" />
                 </StackPanel>
 
                 <ListBox x:Name="ProfilesList"
-                         Background="#252526"
-                         Foreground="#DDDDDD"
                          BorderThickness="0"
                          DisplayMemberPath="DisplayTitle"
                          MouseDoubleClick="ProfilesList_OnMouseDoubleClick" />
@@ -50,19 +46,22 @@
             <GridSplitter Grid.Column="1"
                           Width="4"
                           HorizontalAlignment="Stretch"
-                          Background="#3E3E42" />
+                          Background="{DynamicResource App.Border}" />
 
             <TabControl x:Name="SessionsTabs"
                         Grid.Column="2"
-                        Margin="8"
-                        Background="#1E1E1E"
-                        BorderThickness="0">
+                        Margin="8">
                 <TabControl.Resources>
                     <Style TargetType="TabItem">
                         <Setter Property="Template">
                             <Setter.Value>
                                 <ControlTemplate TargetType="TabItem">
-                                    <Border x:Name="Bd" Background="#2D2D30" BorderBrush="#3E3E42" BorderThickness="1" Margin="0,0,2,0" Padding="8,4">
+                                    <Border x:Name="Bd"
+                                            Background="{DynamicResource App.BgElevated}"
+                                            BorderBrush="{DynamicResource App.Border}"
+                                            BorderThickness="1"
+                                            Margin="0,0,2,0"
+                                            Padding="8,4">
                                         <DockPanel>
                                             <Button DockPanel.Dock="Right"
                                                     Content="×"
@@ -70,7 +69,7 @@
                                                     Margin="8,0,0,0"
                                                     Padding="0"
                                                     Background="Transparent"
-                                                    Foreground="#AAAAAA"
+                                                    Foreground="{DynamicResource App.FgMuted}"
                                                     BorderThickness="0"
                                                     Cursor="Hand"
                                                     Click="CloseTab_Click"
@@ -80,8 +79,8 @@
                                     </Border>
                                     <ControlTemplate.Triggers>
                                         <Trigger Property="IsSelected" Value="True">
-                                            <Setter TargetName="Bd" Property="Background" Value="#1E1E1E" />
-                                            <Setter TargetName="Bd" Property="BorderBrush" Value="#007ACC" />
+                                            <Setter TargetName="Bd" Property="Background" Value="{DynamicResource App.Bg}" />
+                                            <Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource App.Accent}" />
                                         </Trigger>
                                     </ControlTemplate.Triggers>
                                 </ControlTemplate>
@@ -92,10 +91,11 @@
 
                 <TabItem Header="Добро пожаловать" Tag="welcome">
                     <StackPanel Margin="24" MaxWidth="680" HorizontalAlignment="Left">
-                        <TextBlock Text="Manta" FontSize="32" FontWeight="Bold" Foreground="#FFFFFF" Margin="0,0,0,8" />
-                        <TextBlock TextWrapping="Wrap" Foreground="#CCCCCC" FontSize="14" LineHeight="22"
-                                   Text="MVP готов: профили (DPAPI), SSH+xterm+SFTP, RDP, reconnect, known_hosts. Закрытие вкладок — ×." />
-                        <TextBlock x:Name="DataPathHint" Margin="0,16,0,0" Foreground="#888888" FontSize="12" />
+                        <TextBlock Text="Manta" FontSize="32" FontWeight="Bold" Margin="0,0,0,8" />
+                        <TextBlock TextWrapping="Wrap" FontSize="14" LineHeight="22"
+                                   Foreground="{DynamicResource App.FgMuted}"
+                                   Text="Профили, хранилище учёток (DPAPI), SSH+xterm+SFTP, RDP, темы, обновления." />
+                        <TextBlock x:Name="DataPathHint" Margin="0,16,0,0" Foreground="{DynamicResource App.FgDim}" FontSize="12" />
                     </StackPanel>
                 </TabItem>
             </TabControl>

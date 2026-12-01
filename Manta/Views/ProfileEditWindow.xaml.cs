@@ -7,6 +7,7 @@ namespace Manta.Views;
 
 public partial class ProfileEditWindow : Window
 {
+    private readonly VaultStore _vault;
     private bool _ready;
 
     public ConnectionProfile Profile { get; private set; }
@@ -15,11 +16,25 @@ public partial class ProfileEditWindow : Window
     public bool ClearPassword { get; private set; }
     public bool ClearPassphrase { get; private set; }
 
-    public ProfileEditWindow(ConnectionProfile? existing = null)
+    public ProfileEditWindow(
+        ConnectionProfile? existing = null,
+        IEnumerable<string>? categories = null,
+        VaultStore? vault = null)
     {
         InitializeComponent();
+        _vault = vault ?? new VaultStore();
         Profile = existing?.Clone() ?? new ConnectionProfile();
         _ready = true;
+
+        CategoryBox.ItemsSource = (categories ?? Array.Empty<string>())
+            .Where(c => !string.IsNullOrWhiteSpace(c))
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .OrderBy(c => c, StringComparer.OrdinalIgnoreCase)
+            .ToList();
+
+        _vault.Reload();
+        VaultBox.ItemsSource = _vault.All.ToList();
+
         LoadFromProfile();
         AppLog.Info($"ProfileEditWindow opened (edit={existing is not null})");
     }
@@ -29,18 +44,40 @@ public partial class ProfileEditWindow : Window
         NameBox.Text = Profile.Name;
         CategoryBox.Text = Profile.Category ?? string.Empty;
         HostBox.Text = Profile.Host;
-        PortBox.Text = Profile.Port > 0 ? Profile.Port.ToString() : (Profile.Kind == ConnectionKind.Rdp ? "3389" : "22");
+        PortBox.Text = Profile.Port > 0
+            ? Profile.Port.ToString()
+            : (Profile.Kind == ConnectionKind.Rdp ? "3389" : "22");
         UserBox.Text = Profile.Username;
         KeyPathBox.Text = Profile.PrivateKeyPath ?? string.Empty;
 
-        KindBox.SelectedIndex = Profile.Kind == ConnectionKind.Rdp ? 1 : 0;
+        SelectKind(Profile.Kind);
         AuthBox.SelectedIndex = Profile.Auth == AuthKind.PrivateKey ? 1 : 0;
 
         SecretHint.Text = Profile.HasPasswordSecret || Profile.HasPassphraseSecret
-            ? "Секреты уже сохранены через DPAPI. Пустое поле пароля/passphrase не затирает их."
-            : "Пароли шифруются DPAPI (CurrentUser) и не пишутся в profiles.json.";
+            ? "Секреты профиля уже сохранены через DPAPI. Пустое поле пароля/passphrase не затирает их."
+            : "Пароли профиля шифруются DPAPI (CurrentUser) и не пишутся в profiles.json.";
 
         UpdateVisibility();
+    }
+
+    private void SelectKind(ConnectionKind kind)
+    {
+        foreach (ComboBoxItem item in KindBox.Items)
+        {
+            if (item.Tag is string tag &&
+                string.Equals(tag, kind == ConnectionKind.Rdp ? "Rdp" : "Ssh", StringComparison.OrdinalIgnoreCase))
+            {
+                KindBox.SelectedItem = item;
+                return;
+            }
+        }
+    }
+
+    private bool IsRdpSelected()
+    {
+        if (KindBox.SelectedItem is ComboBoxItem { Tag: string tag })
+            return string.Equals(tag, "Rdp", StringComparison.OrdinalIgnoreCase);
+        return true;
     }
 
     private void KindBox_OnSelectionChanged(object sender, SelectionChangedEventArgs e)
@@ -57,14 +94,13 @@ public partial class ProfileEditWindow : Window
 
     private void UpdateVisibility()
     {
-        // SelectionChanged может сработать во время InitializeComponent — до готовности полей.
         if (!_ready || KindBox is null || AuthBox is null || SshAuthPanel is null || PortBox is null)
             return;
         if (KeyPathLabel is null || KeyPathPanel is null || PassphraseLabel is null ||
             PassphraseBox is null || ClearPassphraseBox is null)
             return;
 
-        var isRdp = KindBox.SelectedIndex == 1;
+        var isRdp = IsRdpSelected();
         SshAuthPanel.Visibility = isRdp ? Visibility.Collapsed : Visibility.Visible;
 
         if (isRdp)
@@ -84,6 +120,26 @@ public partial class ProfileEditWindow : Window
         PassphraseLabel.Visibility = keyVis;
         PassphraseBox.Visibility = keyVis;
         ClearPassphraseBox.Visibility = keyVis;
+    }
+
+    private void ApplyVault_Click(object sender, RoutedEventArgs e)
+    {
+        if (VaultBox.SelectedItem is not VaultCredential entry)
+        {
+            MessageBox.Show(this, "Выберите учётку из хранилища.", "Manta", MessageBoxButton.OK, MessageBoxImage.Information);
+            return;
+        }
+
+        UserBox.Text = entry.Username;
+        var pwd = _vault.GetPassword(entry.Id);
+        if (!string.IsNullOrEmpty(pwd))
+        {
+            PasswordBox.Password = pwd;
+            ClearPasswordBox.IsChecked = false;
+        }
+
+        if (string.IsNullOrWhiteSpace(NameBox.Text))
+            NameBox.Text = entry.Title;
     }
 
     private void BrowseKey_Click(object sender, RoutedEventArgs e)
@@ -117,7 +173,7 @@ public partial class ProfileEditWindow : Window
             return;
         }
 
-        var isRdp = KindBox.SelectedIndex == 1;
+        var isRdp = IsRdpSelected();
         Profile.Name = NameBox.Text.Trim();
         Profile.Category = string.IsNullOrWhiteSpace(CategoryBox.Text) ? null : CategoryBox.Text.Trim();
         Profile.Kind = isRdp ? ConnectionKind.Rdp : ConnectionKind.Ssh;

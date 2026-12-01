@@ -7,6 +7,9 @@ public sealed class AppSettings
     public double ExplorerWidth { get; set; } = 320;
     public bool ExplorerVisible { get; set; } = true;
 
+    /// <summary>Dark | Light</summary>
+    public string Theme { get; set; } = ThemeService.Dark;
+
     public static AppSettings Load()
     {
         AppPaths.EnsureCreated();

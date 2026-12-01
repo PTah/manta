@@ -20,7 +20,10 @@ public partial class App : System.Windows.Application
             args.SetObserved();
         };
 
-        var window = new MainWindow();
+        var settings = AppSettings.Load();
+        ThemeService.Apply(settings.Theme);
+
+        var window = new MainWindow(settings);
         MainWindow = window;
         window.Show();
         AppLog.Info("MainWindow shown");

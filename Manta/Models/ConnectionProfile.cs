@@ -5,9 +5,9 @@ public sealed class ConnectionProfile
     public Guid Id { get; set; } = Guid.NewGuid();
     public string Name { get; set; } = string.Empty;
     public string? Category { get; set; }
-    public ConnectionKind Kind { get; set; } = ConnectionKind.Ssh;
+    public ConnectionKind Kind { get; set; } = ConnectionKind.Rdp;
     public string Host { get; set; } = string.Empty;
-    public int Port { get; set; } = 22;
+    public int Port { get; set; } = 3389;
     public string Username { get; set; } = string.Empty;
     public AuthKind Auth { get; set; } = AuthKind.Password;
     public string? PrivateKeyPath { get; set; }

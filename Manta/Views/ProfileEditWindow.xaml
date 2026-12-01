@@ -2,11 +2,10 @@
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         Title="Профиль подключения"
-        Height="520" Width="480"
+        Height="580" Width="500"
         WindowStartupLocation="CenterOwner"
         ResizeMode="NoResize"
-        Background="#1E1E1E"
-        Foreground="#DDDDDD">
+        Icon="pack://application:,,,/Assets/app.ico">
     <Grid Margin="16">
         <Grid.RowDefinitions>
             <RowDefinition Height="*" />
@@ -16,27 +15,46 @@
         <ScrollViewer VerticalScrollBarVisibility="Auto">
             <StackPanel>
                 <TextBlock Text="Имя" Margin="0,0,0,4" />
-                <TextBox x:Name="NameBox" Margin="0,0,0,10" Padding="4" />
+                <TextBox x:Name="NameBox" Margin="0,0,0,10" />
 
                 <TextBlock Text="Категория" Margin="0,0,0,4" />
-                <TextBox x:Name="CategoryBox" Margin="0,0,0,10" Padding="4" />
+                <ComboBox x:Name="CategoryBox"
+                          IsEditable="True"
+                          IsTextSearchEnabled="True"
+                          Margin="0,0,0,4" />
+                <TextBlock Text="Свободный ввод; в списке — уже использованные категории."
+                           TextWrapping="Wrap"
+                           Foreground="{DynamicResource App.FgDim}"
+                           FontSize="11"
+                           Margin="0,0,0,10" />
 
                 <TextBlock Text="Тип" Margin="0,0,0,4" />
                 <ComboBox x:Name="KindBox" Margin="0,0,0,10" SelectionChanged="KindBox_OnSelectionChanged">
-                    <ComboBoxItem Content="SSH" Tag="Ssh" IsSelected="True" />
-                    <ComboBoxItem Content="RDP" Tag="Rdp" />
+                    <ComboBoxItem Content="RDP" Tag="Rdp" IsSelected="True" />
+                    <ComboBoxItem Content="SSH" Tag="Ssh" />
                 </ComboBox>
 
                 <TextBlock Text="Хост" Margin="0,0,0,4" />
-                <TextBox x:Name="HostBox" Margin="0,0,0,10" Padding="4" />
+                <TextBox x:Name="HostBox" Margin="0,0,0,10" />
 
                 <TextBlock Text="Порт" Margin="0,0,0,4" />
-                <TextBox x:Name="PortBox" Margin="0,0,0,10" Padding="4" Text="22" />
+                <TextBox x:Name="PortBox" Margin="0,0,0,10" Text="3389" />
+
+                <TextBlock Text="Учётка из хранилища" Margin="0,0,0,4" />
+                <DockPanel Margin="0,0,0,10">
+                    <Button DockPanel.Dock="Right"
+                            Content="Подставить"
+                            Width="100"
+                            Margin="6,0,0,0"
+                            Click="ApplyVault_Click" />
+                    <ComboBox x:Name="VaultBox"
+                              DisplayMemberPath="DisplayTitle" />
+                </DockPanel>
 
                 <TextBlock Text="Пользователь" Margin="0,0,0,4" />
-                <TextBox x:Name="UserBox" Margin="0,0,0,10" Padding="4" />
+                <TextBox x:Name="UserBox" Margin="0,0,0,10" />
 
-                <StackPanel x:Name="SshAuthPanel">
+                <StackPanel x:Name="SshAuthPanel" Visibility="Collapsed">
                     <TextBlock Text="Аутентификация SSH" Margin="0,0,0,4" />
                     <ComboBox x:Name="AuthBox" Margin="0,0,0,10" SelectionChanged="AuthBox_OnSelectionChanged">
                         <ComboBoxItem Content="Пароль" Tag="Password" IsSelected="True" />
@@ -46,19 +64,22 @@
                     <TextBlock x:Name="KeyPathLabel" Text="Путь к ключу" Margin="0,0,0,4" Visibility="Collapsed" />
                     <DockPanel x:Name="KeyPathPanel" Margin="0,0,0,10" Visibility="Collapsed">
                         <Button DockPanel.Dock="Right" Content="…" Width="32" Margin="6,0,0,0" Click="BrowseKey_Click" />
-                        <TextBox x:Name="KeyPathBox" Padding="4" />
+                        <TextBox x:Name="KeyPathBox" />
                     </DockPanel>
 
                     <TextBlock x:Name="PassphraseLabel" Text="Passphrase ключа (оставьте пустым, чтобы не менять)" Margin="0,0,0,4" Visibility="Collapsed" />
-                    <PasswordBox x:Name="PassphraseBox" Margin="0,0,0,6" Padding="4" Visibility="Collapsed" />
+                    <PasswordBox x:Name="PassphraseBox" Margin="0,0,0,6" Visibility="Collapsed" />
                     <CheckBox x:Name="ClearPassphraseBox" Content="Удалить сохранённый passphrase" Margin="0,0,0,10" Visibility="Collapsed" />
                 </StackPanel>
 
                 <TextBlock x:Name="PasswordLabel" Text="Пароль (оставьте пустым, чтобы не менять)" Margin="0,0,0,4" />
-                <PasswordBox x:Name="PasswordBox" Margin="0,0,0,6" Padding="4" />
+                <PasswordBox x:Name="PasswordBox" Margin="0,0,0,6" />
                 <CheckBox x:Name="ClearPasswordBox" Content="Удалить сохранённый пароль" Margin="0,0,0,10" />
 
-                <TextBlock x:Name="SecretHint" TextWrapping="Wrap" Foreground="#888888" FontSize="12" />
+                <TextBlock x:Name="SecretHint"
+                           TextWrapping="Wrap"
+                           Foreground="{DynamicResource App.FgDim}"
+                           FontSize="12" />
             </StackPanel>
         </ScrollViewer>
 

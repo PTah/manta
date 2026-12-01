@@ -12,14 +12,16 @@ namespace Manta;
 public partial class MainWindow : Window
 {
     private readonly CredentialStore _secrets = new();
+    private readonly VaultStore _vault = new();
     private readonly ProfileRepository _profiles;
     private readonly SessionFactory _sessions;
     private readonly KnownHostsStore _knownHosts = new();
-    private readonly AppSettings _settings = AppSettings.Load();
+    private readonly AppSettings _settings;
 
-    public MainWindow()
+    public MainWindow(AppSettings? settings = null)
     {
         InitializeComponent();
+        _settings = settings ?? AppSettings.Load();
         _profiles = new ProfileRepository(_secrets);
         _sessions = new SessionFactory(_secrets);
         DataPathHint.Text = $"Edition: {AppEdition.Label} · Данные: {AppPaths.Root}";
@@ -103,12 +105,24 @@ public partial class MainWindow : Window
             SessionsTabs.SelectedIndex = Math.Max(0, index - 1);
     }
 
+    private void Settings_Click(object sender, RoutedEventArgs e)
+    {
+        var dlg = new SettingsWindow(_settings, _vault) { Owner = this };
+        dlg.ShowDialog();
+    }
+
     private void EditAndSave(ConnectionProfile? existing)
     {
         try
         {
             AppLog.Info(existing is null ? "Add profile clicked" : $"Edit profile {existing.Id}");
-            var dlg = new ProfileEditWindow(existing) { Owner = this };
+            var categories = _profiles.All
+                .Select(p => p.Category)
+                .Where(c => !string.IsNullOrWhiteSpace(c))
+                .Select(c => c!)
+                .ToList();
+
+            var dlg = new ProfileEditWindow(existing, categories, _vault) { Owner = this };
             if (dlg.ShowDialog() != true)
                 return;
 
