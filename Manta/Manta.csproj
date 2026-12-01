@@ -10,7 +10,7 @@
     <UseWindowsForms>true</UseWindowsForms>
     <RootNamespace>Manta</RootNamespace>
     <AssemblyName>Manta</AssemblyName>
-    <Version>0.2.0</Version>
+    <Version>0.3.0</Version>
     <ApplicationTitle>Manta</ApplicationTitle>
   </PropertyGroup>
 
@@ -21,4 +21,11 @@
     <PackageReference Include="WPF-UI" Version="4.0.3" />
   </ItemGroup>
 
+  <ItemGroup>
+    <Content Include="Assets\terminal\**\*">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </Content>
+  </ItemGroup>
+
 </Project>
+

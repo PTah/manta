@@ -9,7 +9,7 @@
     <DockPanel>
         <StatusBar DockPanel.Dock="Bottom" Background="#2D2D30" Foreground="#CCCCCC">
             <StatusBarItem>
-                <TextBlock x:Name="StatusText" Text="Этап 1: профили + DPAPI" />
+                <TextBlock x:Name="StatusText" Text="Этап 2: SSH + xterm" />
             </StatusBarItem>
         </StatusBar>
 
@@ -57,7 +57,7 @@
                     <StackPanel Margin="24" MaxWidth="680" HorizontalAlignment="Left">
                         <TextBlock Text="Manta" FontSize="32" FontWeight="Bold" Foreground="#FFFFFF" Margin="0,0,0,8" />
                         <TextBlock TextWrapping="Wrap" Foreground="#CCCCCC" FontSize="14" LineHeight="22"
-                                   Text="Этап 1: профили SSH/RDP и секреты через DPAPI. Пароли не хранятся в profiles.json." />
+                                   Text="Двойной клик по SSH-профилю открывает терминал (WebView2 + xterm.js). RDP — на этапе 4." />
                         <TextBlock Margin="0,16,0,0" Foreground="#888888" FontSize="12"
                                    Text="{Binding ElementName=DataPathHint, Path=Text}" />
                         <TextBlock x:Name="DataPathHint" Visibility="Collapsed" />

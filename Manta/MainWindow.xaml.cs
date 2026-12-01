@@ -4,6 +4,7 @@ using System.Windows.Input;
 using Manta.Models;
 using Manta.Services;
 using Manta.Views;
+using Manta.Views.Sessions;
 
 namespace Manta;
 
@@ -11,14 +12,17 @@ public partial class MainWindow : Window
 {
     private readonly CredentialStore _secrets = new();
     private readonly ProfileRepository _profiles;
+    private readonly SessionFactory _sessions;
 
     public MainWindow()
     {
         InitializeComponent();
         _profiles = new ProfileRepository(_secrets);
+        _sessions = new SessionFactory(_secrets);
         DataPathHint.Text = $"Данные: {AppPaths.Root}";
         DataPathHint.Visibility = Visibility.Visible;
         RefreshProfiles();
+        Closed += (_, _) => DisposeSessionTabs();
     }
 
     private void RefreshProfiles()
@@ -64,23 +68,33 @@ public partial class MainWindow : Window
         if (ProfilesList.SelectedItem is not ConnectionProfile selected)
             return;
 
-        // Подключение сессий — этапы 2/4. Пока показываем карточку профиля.
-        var secretHint = selected.HasPasswordSecret ? "пароль есть" : "пароля нет";
-        var tab = new TabItem
+        if (selected.Kind == ConnectionKind.Ssh)
         {
-            Header = $"{selected.KindLabel}: {selected.DisplayTitle}",
+            var view = new SshSessionView(selected, _sessions);
+            var tab = new TabItem
+            {
+                Header = $"SSH: {selected.DisplayTitle}",
+                Content = view,
+                Tag = view
+            };
+            SessionsTabs.Items.Add(tab);
+            SessionsTabs.SelectedItem = tab;
+            return;
+        }
+
+        var placeholder = new TabItem
+        {
+            Header = $"RDP: {selected.DisplayTitle}",
             Content = new TextBlock
             {
                 Margin = new Thickness(16),
                 TextWrapping = TextWrapping.Wrap,
                 Foreground = System.Windows.Media.Brushes.LightGray,
-                Text = $"{selected.KindLabel} {selected.Username}@{selected.Host}:{selected.Port}\n" +
-                       $"Auth: {selected.Auth}\nСекрет: {secretHint}\n\n" +
-                       "Открытие живой сессии будет на этапах 2 (SSH) и 4 (RDP)."
+                Text = $"RDP {selected.Username}@{selected.Host}:{selected.Port}\n\nЖивая сессия — этап 4."
             }
         };
-        SessionsTabs.Items.Add(tab);
-        SessionsTabs.SelectedItem = tab;
+        SessionsTabs.Items.Add(placeholder);
+        SessionsTabs.SelectedItem = placeholder;
     }
 
     private void EditAndSave(ConnectionProfile? existing)
@@ -97,6 +111,17 @@ public partial class MainWindow : Window
         catch (Exception ex)
         {
             MessageBox.Show(this, ex.Message, "Manta", MessageBoxButton.OK, MessageBoxImage.Error);
+        }
+    }
+
+    private void DisposeSessionTabs()
+    {
+        foreach (var item in SessionsTabs.Items.OfType<TabItem>())
+        {
+            if (item.Tag is IDisposable disposable)
+                disposable.Dispose();
+            else if (item.Content is IDisposable contentDisposable)
+                contentDisposable.Dispose();
         }
     }
 }
