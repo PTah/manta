@@ -3,6 +3,14 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:term="clr-namespace:Manta.Views.Terminal">
     <DockPanel>
+        <ToolBarTray DockPanel.Dock="Top" Background="#2D2D30">
+            <ToolBar Background="#2D2D30" Foreground="#DDDDDD">
+                <Button Content="Reconnect" Click="Reconnect_Click" ToolTip="Переподключить SSH и SFTP" />
+                <Separator />
+                <Button Content="SFTP" Click="ToggleExplorer_Click" ToolTip="Показать/скрыть проводник" />
+            </ToolBar>
+        </ToolBarTray>
+
         <StatusBar DockPanel.Dock="Bottom" Background="#2D2D30" Foreground="#CCCCCC">
             <StatusBarItem>
                 <TextBlock x:Name="SessionStatus" Text="Подключение…" />
@@ -18,11 +26,11 @@
         <Grid>
             <Grid.ColumnDefinitions>
                 <ColumnDefinition x:Name="ExplorerColumn" Width="320" />
-                <ColumnDefinition Width="4" />
+                <ColumnDefinition x:Name="SplitterColumn" Width="4" />
                 <ColumnDefinition Width="*" />
             </Grid.ColumnDefinitions>
 
-            <DockPanel Grid.Column="0" Margin="0,0,4,0">
+            <DockPanel x:Name="ExplorerPanel" Grid.Column="0" Margin="0,0,4,0">
                 <DockPanel DockPanel.Dock="Top" Margin="0,0,0,6">
                     <Button DockPanel.Dock="Right" Content="↻" Width="28" Margin="4,0,0,0" ToolTip="Обновить" Click="RefreshFiles_Click" />
                     <Button DockPanel.Dock="Right" Content="↑" Width="28" Margin="4,0,0,0" ToolTip="Загрузить файл" Click="Upload_Click" />
@@ -58,7 +66,7 @@
                 </DataGrid>
             </DockPanel>
 
-            <GridSplitter Grid.Column="1" Width="4" HorizontalAlignment="Stretch" Background="#3E3E42" />
+            <GridSplitter x:Name="ExplorerSplitter" Grid.Column="1" Width="4" HorizontalAlignment="Stretch" Background="#3E3E42" />
 
             <term:XtermHost x:Name="Terminal" Grid.Column="2" />
         </Grid>

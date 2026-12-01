@@ -9,7 +9,7 @@
     <DockPanel>
         <StatusBar DockPanel.Dock="Bottom" Background="#2D2D30" Foreground="#CCCCCC">
             <StatusBarItem>
-                <TextBlock x:Name="StatusText" Text="Этап 4: SSH/SFTP + RDP" />
+                <TextBlock x:Name="StatusText" Text="MVP: этапы 1–5" />
             </StatusBarItem>
         </StatusBar>
 
@@ -53,14 +53,45 @@
                         Margin="8"
                         Background="#1E1E1E"
                         BorderThickness="0">
-                <TabItem Header="Добро пожаловать">
+                <TabControl.Resources>
+                    <Style TargetType="TabItem">
+                        <Setter Property="Template">
+                            <Setter.Value>
+                                <ControlTemplate TargetType="TabItem">
+                                    <Border x:Name="Bd" Background="#2D2D30" BorderBrush="#3E3E42" BorderThickness="1" Margin="0,0,2,0" Padding="8,4">
+                                        <DockPanel>
+                                            <Button DockPanel.Dock="Right"
+                                                    Content="×"
+                                                    Width="18" Height="18"
+                                                    Margin="8,0,0,0"
+                                                    Padding="0"
+                                                    Background="Transparent"
+                                                    Foreground="#AAAAAA"
+                                                    BorderThickness="0"
+                                                    Cursor="Hand"
+                                                    Click="CloseTab_Click"
+                                                    Tag="{Binding RelativeSource={RelativeSource TemplatedParent}}" />
+                                            <ContentPresenter ContentSource="Header" RecognizesAccessKey="True" />
+                                        </DockPanel>
+                                    </Border>
+                                    <ControlTemplate.Triggers>
+                                        <Trigger Property="IsSelected" Value="True">
+                                            <Setter TargetName="Bd" Property="Background" Value="#1E1E1E" />
+                                            <Setter TargetName="Bd" Property="BorderBrush" Value="#007ACC" />
+                                        </Trigger>
+                                    </ControlTemplate.Triggers>
+                                </ControlTemplate>
+                            </Setter.Value>
+                        </Setter>
+                    </Style>
+                </TabControl.Resources>
+
+                <TabItem Header="Добро пожаловать" Tag="welcome">
                     <StackPanel Margin="24" MaxWidth="680" HorizontalAlignment="Left">
                         <TextBlock Text="Manta" FontSize="32" FontWeight="Bold" Foreground="#FFFFFF" Margin="0,0,0,8" />
                         <TextBlock TextWrapping="Wrap" Foreground="#CCCCCC" FontSize="14" LineHeight="22"
-                                   Text="Двойной клик по профилю открывает SSH (xterm+SFTP) или RDP (MSTSC ActiveX)." />
-                        <TextBlock Margin="0,16,0,0" Foreground="#888888" FontSize="12"
-                                   Text="{Binding ElementName=DataPathHint, Path=Text}" />
-                        <TextBlock x:Name="DataPathHint" Visibility="Collapsed" />
+                                   Text="MVP готов: профили (DPAPI), SSH+xterm+SFTP, RDP, reconnect, known_hosts. Закрытие вкладок — ×." />
+                        <TextBlock x:Name="DataPathHint" Margin="0,16,0,0" Foreground="#888888" FontSize="12" />
                     </StackPanel>
                 </TabItem>
             </TabControl>

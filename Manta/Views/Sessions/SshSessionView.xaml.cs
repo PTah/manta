@@ -4,27 +4,36 @@ using System.Windows.Input;
 using Manta.Infrastructure.Ssh;
 using Manta.Models;
 using Manta.Services;
+
 namespace Manta.Views.Sessions;
 
 public partial class SshSessionView : UserControl, IDisposable
 {
     private readonly ConnectionProfile _profile;
     private readonly SessionFactory _factory;
+    private readonly KnownHostsStore _knownHosts;
+    private readonly AppSettings _settings;
     private ServerSession? _session;
     private string _remotePath = "/";
     private int _cols = 80;
     private int _rows = 24;
     private bool _disposed;
+    private bool _explorerVisible = true;
 
-    public SshSessionView(ConnectionProfile profile, SessionFactory factory)
+    public SshSessionView(ConnectionProfile profile, SessionFactory factory, KnownHostsStore knownHosts, AppSettings settings)
     {
         InitializeComponent();
         _profile = profile;
         _factory = factory;
+        _knownHosts = knownHosts;
+        _settings = settings;
+        _explorerVisible = settings.ExplorerVisible;
+        ApplyExplorerLayout(settings.ExplorerWidth);
         PathBox.Text = _remotePath;
         Terminal.InputReceived += OnInput;
         Terminal.TerminalSizeChanged += OnSize;
         Loaded += OnLoadedOnce;
+        Unloaded += (_, _) => PersistExplorerWidth();
     }
 
     private async void OnLoadedOnce(object sender, RoutedEventArgs e)
@@ -41,6 +50,7 @@ public partial class SshSessionView : UserControl, IDisposable
             TransferStatus.Text = string.Empty;
             _session?.Dispose();
             _session = _factory.CreateSshSession(_profile);
+            _session.HostKeyTrustHandler = TrustHostKey;
             _session.TerminalDataReceived += OnData;
             _session.TerminalError += OnError;
             await _session.ConnectAsync(_cols, _rows);
@@ -55,7 +65,81 @@ public partial class SshSessionView : UserControl, IDisposable
         }
     }
 
-    public Task ReconnectAsync() => ConnectAsync();
+    private bool TrustHostKey(string host, byte[] hostKey)
+    {
+        var decision = _knownHosts.Evaluate(host, hostKey);
+        return Dispatcher.Invoke(() =>
+        {
+            switch (decision.Status)
+            {
+                case TrustStatus.Trusted:
+                    return true;
+                case TrustStatus.Changed:
+                {
+                    var answer = MessageBox.Show(
+                        Window.GetWindow(this),
+                        $"ВНИМАНИЕ: ключ хоста {host} изменился!\n\n{decision.Fingerprint}\n\nПринять новый ключ?",
+                        "Manta — known_hosts",
+                        MessageBoxButton.YesNo,
+                        MessageBoxImage.Warning);
+                    if (answer != MessageBoxResult.Yes)
+                        return false;
+                    _knownHosts.Remember(host, hostKey);
+                    return true;
+                }
+                default:
+                {
+                    var answer = MessageBox.Show(
+                        Window.GetWindow(this),
+                        $"Неизвестный хост {host}.\n\nОтпечаток: {decision.Fingerprint}\n\nДоверять и сохранить?",
+                        "Manta — known_hosts",
+                        MessageBoxButton.YesNo,
+                        MessageBoxImage.Question);
+                    if (answer != MessageBoxResult.Yes)
+                        return false;
+                    _knownHosts.Remember(host, hostKey);
+                    return true;
+                }
+            }
+        });
+    }
+
+    private async void Reconnect_Click(object sender, RoutedEventArgs e) => await ConnectAsync();
+
+    private void ToggleExplorer_Click(object sender, RoutedEventArgs e)
+    {
+        _explorerVisible = !_explorerVisible;
+        ApplyExplorerLayout(_explorerVisible ? Math.Max(180, _settings.ExplorerWidth) : 0);
+        _settings.ExplorerVisible = _explorerVisible;
+        _settings.Save();
+    }
+
+    private void ApplyExplorerLayout(double width)
+    {
+        if (!_explorerVisible || width <= 0)
+        {
+            ExplorerColumn.Width = new GridLength(0);
+            SplitterColumn.Width = new GridLength(0);
+            ExplorerPanel.Visibility = Visibility.Collapsed;
+            ExplorerSplitter.Visibility = Visibility.Collapsed;
+            return;
+        }
+
+        ExplorerColumn.Width = new GridLength(width);
+        SplitterColumn.Width = new GridLength(4);
+        ExplorerPanel.Visibility = Visibility.Visible;
+        ExplorerSplitter.Visibility = Visibility.Visible;
+    }
+
+    private void PersistExplorerWidth()
+    {
+        if (_explorerVisible && ExplorerColumn.Width.IsAbsolute)
+        {
+            _settings.ExplorerWidth = ExplorerColumn.Width.Value;
+            _settings.ExplorerVisible = true;
+            _settings.Save();
+        }
+    }
 
     private async Task RefreshFilesAsync()
     {
@@ -209,6 +293,7 @@ public partial class SshSessionView : UserControl, IDisposable
         if (_disposed)
             return;
         _disposed = true;
+        PersistExplorerWidth();
         Terminal.InputReceived -= OnInput;
         Terminal.TerminalSizeChanged -= OnSize;
         if (_session is not null)

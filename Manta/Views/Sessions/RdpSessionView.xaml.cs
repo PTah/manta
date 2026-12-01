@@ -48,6 +48,21 @@ public partial class RdpSessionView : UserControl, IDisposable
 
     private void Connect_Click(object sender, RoutedEventArgs e) => TryConnect();
 
+    private void Reconnect_Click(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            if (_rdp.IsSessionConnected)
+                _rdp.Disconnect();
+        }
+        catch { /* ignore */ }
+
+        Dispatcher.BeginInvoke(() =>
+        {
+            TryConnect();
+        }, System.Windows.Threading.DispatcherPriority.Background);
+    }
+
     private void Disconnect_Click(object sender, RoutedEventArgs e)
     {
         try { _rdp.Disconnect(); }

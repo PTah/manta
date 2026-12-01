@@ -4,19 +4,23 @@
 
 ## Стек
 
-- UI: WPF + WPF-UI
+- UI: WPF
 - SSH/SFTP: SSH.NET
 - Терминал: WebView2 + xterm.js
 - RDP: системный MSTSC ActiveX (`mstscax.dll`) через WindowsFormsHost
 - Секреты: DPAPI (`ProtectedData`)
 
-Подробное ТЗ: [docs/TZ.md](docs/TZ.md).
+## Документы
+
+- [ТЗ](docs/TZ.md)
+- [Заметки SSH/RDP](docs/notes-ssh-rdp.md)
+- [Идеи из Yami Terminal](docs/notes-yami-terminal.md)
 
 ## Требования
 
 - Windows 10/11
 - [.NET 8 SDK](https://dotnet.microsoft.com/download/dotnet/8.0)
-- WebView2 Runtime (обычно уже есть в Windows 11)
+- WebView2 Runtime
 
 ## Сборка и запуск
 
@@ -27,13 +31,14 @@ dotnet build -c Debug
 dotnet run --project Manta
 ```
 
+## Возможности MVP (v0.6)
+
+1. Профили SSH/RDP, CRUD, пароли в DPAPI (`%LocalAppData%\Manta`)
+2. SSH-вкладка: xterm.js + resize
+3. SFTP: список, upload/download, скрытие панели
+4. RDP-вкладка: ActiveX, reconnect
+5. known_hosts (SHA256), закрытие вкладок, reconnect
+
 ## Репозиторий
 
 Эталон: https://git.kalinamall.ru/PapaTramp/manta
-
-## Статус
-
-Этап 0–1 (каркас): ТЗ + `ServerSession` (SSH/SFTP) + `RdpControl` (MSTSC AxHost).  
-Дальше: профили/DPAPI, WebView2+xterm, вкладки сессий.
-
-Заметки по интеграции: [docs/notes-ssh-rdp.md](docs/notes-ssh-rdp.md).

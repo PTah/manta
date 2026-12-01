@@ -9,6 +9,7 @@
             </StatusBarItem>
             <StatusBarItem HorizontalAlignment="Right">
                 <StackPanel Orientation="Horizontal">
+                    <Button Content="Reconnect" Margin="0,0,6,0" Padding="8,2" Click="Reconnect_Click" />
                     <Button Content="Подключить" Margin="0,0,6,0" Padding="8,2" Click="Connect_Click" />
                     <Button Content="Отключить" Padding="8,2" Click="Disconnect_Click" />
                 </StackPanel>

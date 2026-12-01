@@ -13,6 +13,8 @@ public partial class MainWindow : Window
     private readonly CredentialStore _secrets = new();
     private readonly ProfileRepository _profiles;
     private readonly SessionFactory _sessions;
+    private readonly KnownHostsStore _knownHosts = new();
+    private readonly AppSettings _settings = AppSettings.Load();
 
     public MainWindow()
     {
@@ -20,7 +22,6 @@ public partial class MainWindow : Window
         _profiles = new ProfileRepository(_secrets);
         _sessions = new SessionFactory(_secrets);
         DataPathHint.Text = $"Данные: {AppPaths.Root}";
-        DataPathHint.Visibility = Visibility.Visible;
         RefreshProfiles();
         Closed += (_, _) => DisposeSessionTabs();
     }
@@ -69,7 +70,7 @@ public partial class MainWindow : Window
             return;
 
         UserControl view = selected.Kind == ConnectionKind.Ssh
-            ? new SshSessionView(selected, _sessions)
+            ? new SshSessionView(selected, _sessions, _knownHosts, _settings)
             : new RdpSessionView(selected, _secrets);
 
         var tab = new TabItem
@@ -80,6 +81,25 @@ public partial class MainWindow : Window
         };
         SessionsTabs.Items.Add(tab);
         SessionsTabs.SelectedItem = tab;
+    }
+
+    private void CloseTab_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is not System.Windows.Controls.Button { Tag: TabItem tab })
+            return;
+
+        if (Equals(tab.Tag, "welcome"))
+            return;
+
+        if (tab.Tag is IDisposable disposable)
+            disposable.Dispose();
+        else if (tab.Content is IDisposable contentDisposable)
+            contentDisposable.Dispose();
+
+        var index = SessionsTabs.Items.IndexOf(tab);
+        SessionsTabs.Items.Remove(tab);
+        if (SessionsTabs.Items.Count > 0)
+            SessionsTabs.SelectedIndex = Math.Max(0, index - 1);
     }
 
     private void EditAndSave(ConnectionProfile? existing)

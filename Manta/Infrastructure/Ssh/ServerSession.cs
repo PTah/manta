@@ -20,6 +20,9 @@ public sealed class ServerSession : IDisposable
 
     public event Action<string>? TerminalError;
 
+    /// <summary>Проверка host key: вернуть true, чтобы доверять ключу.</summary>
+    public Func<string, byte[], bool>? HostKeyTrustHandler { get; set; }
+
     public bool IsSshConnected => _ssh.IsConnected;
     public bool IsSftpConnected => _sftp.IsConnected;
 
@@ -45,6 +48,22 @@ public sealed class ServerSession : IDisposable
     {
         _ssh = new SshClient(sshInfo);
         _sftp = new SftpClient(sftpInfo);
+        AttachHostKeyHandling(_ssh);
+        AttachHostKeyHandling(_sftp);
+    }
+
+    private void AttachHostKeyHandling(BaseClient client)
+    {
+        client.HostKeyReceived += (_, e) =>
+        {
+            if (HostKeyTrustHandler is null)
+            {
+                e.CanTrust = true;
+                return;
+            }
+
+            e.CanTrust = HostKeyTrustHandler(client.ConnectionInfo.Host, e.HostKey);
+        };
     }
 
     public async Task ConnectAsync(int cols = 80, int rows = 24, CancellationToken cancellationToken = default)
