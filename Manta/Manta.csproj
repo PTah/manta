@@ -1,4 +1,4 @@
-﻿<Project Sdk="Microsoft.NET.Sdk">
+<Project Sdk="Microsoft.NET.Sdk">
 
   <PropertyGroup>
     <OutputType>WinExe</OutputType>
@@ -10,7 +10,7 @@
     <UseWindowsForms>true</UseWindowsForms>
     <RootNamespace>Manta</RootNamespace>
     <AssemblyName>Manta</AssemblyName>
-    <Version>0.7.0</Version>
+    <Version>0.8.0</Version>
     <ApplicationTitle>Manta</ApplicationTitle>
     <StartupObject>Manta.Program</StartupObject>
   </PropertyGroup>

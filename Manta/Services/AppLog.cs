@@ -13,9 +13,10 @@ public static class AppLog
     {
         AppPaths.EnsureCreated();
         _file = Path.Combine(AppPaths.LogsDir, $"manta-{DateTime.Now:yyyyMMdd}.log");
-        Info($"=== Manta {typeof(AppLog).Assembly.GetName().Version} start ===");
+        Info($"=== Manta {typeof(AppLog).Assembly.GetName().Version} start edition={AppEdition.Label} ===");
         Info($"Data: {AppPaths.Root}");
         Info($"Exe: {Environment.ProcessPath}");
+        Info($"BaseDir: {AppEdition.BaseDirectory}");
     }
 
     public static void Info(string message) => Write("INFO", message);

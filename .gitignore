@@ -36,3 +36,6 @@ out/
 dist/
 Manta/bin/
 Manta/obj/
+Manta.Setup/bin/
+Manta.Setup/obj/
+Manta.Setup/payload.zip

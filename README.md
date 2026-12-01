@@ -7,46 +7,54 @@
 - UI: WPF
 - SSH/SFTP: SSH.NET
 - Терминал: WebView2 + xterm.js
-- RDP: системный MSTSC ActiveX (`mstscax.dll`) через WindowsFormsHost
-- Секреты: DPAPI (`ProtectedData`)
+- RDP: MSTSC ActiveX через WindowsFormsHost
+- Секреты: DPAPI
 
 ## Документы
 
 - [ТЗ](docs/TZ.md)
-- [Заметки SSH/RDP](docs/notes-ssh-rdp.md)
-- [Идеи из Yami Terminal](docs/notes-yami-terminal.md)
+- [SSH/RDP](docs/notes-ssh-rdp.md)
+- [Yami](docs/notes-yami-terminal.md)
+- [update-config.example.json](docs/update-config.example.json)
 
-## Требования
-
-- Windows 10/11
-- [.NET 8 SDK](https://dotnet.microsoft.com/download/dotnet/8.0)
-- WebView2 Runtime
-
-## Сборка и запуск
+## Сборка
 
 ```powershell
 cd D:\Soft\Git\manta
-dotnet restore
-dotnet build -c Debug
-dotnet run --project Manta
+dotnet build -c Release --no-restore
 ```
 
-## Возможности (v0.7)
+## Релиз (portable + install + setup)
 
-1. Профили SSH/RDP, CRUD, пароли в DPAPI (`%LocalAppData%\Manta`)
-2. SSH-вкладка: xterm.js + resize
-3. SFTP: список, upload/download, скрытие панели
-4. RDP-вкладка: ActiveX, reconnect
-5. known_hosts, закрытие вкладок, reconnect
-6. Логи: `%LocalAppData%\Manta\logs\`
-7. Самообновление из релизов Gitea (как NotCursor: zip + `.sha256` хеш exe)
+```powershell
+powershell -File scripts\Publish-MantaRelease.ps1
+```
 
-## Обновления
+В Gitea появляются:
 
-1. Скопируйте [docs/update-config.example.json](docs/update-config.example.json) → `%LocalAppData%\Manta\update-config.json` и укажите доступ к API.
-2. В приложении: **Проверить обновления**.
-3. Публикация релиза: `powershell -File scripts\Publish-MantaRelease.ps1`
+| Файл | Назначение |
+|------|------------|
+| `manta-X.Y.Z-windows-amd64-portable.zip` | Без установки; данные в `.\data` |
+| `manta-X.Y.Z-windows-amd64-install.zip` | Пакет для самообновления установленной копии |
+| `manta-X.Y.Z-windows-amd64-setup.exe` | Инсталлятор (LocalAppData\Programs\Manta + ярлык) |
+
+Рядом с каждым — `.sha256` (для zip — хеш **Manta.exe** внутри; для setup — хеш самого setup.exe).
+
+## Edition и обновления
+
+Рядом с `Manta.exe` лежит флаг:
+
+- `portable.flag` → portable (данные: `{app}\data`)
+- `installed.flag` → install (данные: `%LocalAppData%\Manta`)
+
+Кнопка **Проверить обновления** качает **только свою** edition.
+
+Конфиг API: `%LocalAppData%\Manta\update-config.json` (для portable — `{app}\data\update-config.json`).
+
+## Логи
+
+`{data}\logs\manta-YYYYMMDD.log`
 
 ## Репозиторий
 
-Эталон: https://git.kalinamall.ru/PapaTramp/manta
+https://git.kalinamall.ru/PapaTramp/manta

@@ -22,7 +22,7 @@ public partial class MainWindow : Window
         InitializeComponent();
         _profiles = new ProfileRepository(_secrets);
         _sessions = new SessionFactory(_secrets);
-        DataPathHint.Text = $"Данные: {AppPaths.Root}";
+        DataPathHint.Text = $"Edition: {AppEdition.Label} · Данные: {AppPaths.Root}";
         RefreshProfiles();
         Closed += (_, _) => DisposeSessionTabs();
     }
@@ -31,7 +31,7 @@ public partial class MainWindow : Window
     {
         ProfilesList.ItemsSource = null;
         ProfilesList.ItemsSource = _profiles.All;
-        StatusText.Text = $"Профилей: {_profiles.All.Count} · {AppPaths.Root}";
+        StatusText.Text = $"{AppEdition.Label} · профилей: {_profiles.All.Count} · {AppPaths.Root}";
     }
 
     private void AddProfile_Click(object sender, RoutedEventArgs e) => EditAndSave(null);
@@ -148,7 +148,7 @@ public partial class MainWindow : Window
 
             var label = info.SameVersion ? $"{info.Latest} (другая сборка)" : info.Latest;
             var ask = MessageBox.Show(this,
-                $"Доступна версия {label} (сейчас {info.Current}).\n\nОбновить сейчас?",
+                $"Edition: {info.Edition}\nДоступна версия {label} (сейчас {info.Current}).\nПакет: {info.AssetName}\n\nОбновить сейчас?",
                 "Manta — обновление",
                 MessageBoxButton.YesNo,
                 MessageBoxImage.Question);

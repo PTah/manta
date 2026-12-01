@@ -16,6 +16,7 @@ public sealed class UpdateInfo
 {
     public bool Available { get; set; }
     public string Current { get; set; } = "";
+    public string Edition { get; set; } = "portable";
     public string? Latest { get; set; }
     public string? Notes { get; set; }
     public string? HtmlUrl { get; set; }

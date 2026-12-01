@@ -29,7 +29,7 @@ public sealed class UpdateService
     public static UpdateConfig LoadConfig()
     {
         AppPaths.EnsureCreated();
-        var path = Path.Combine(AppPaths.Root, "update-config.json");
+        var path = AppPaths.UpdateConfigFile;
         if (!File.Exists(path))
         {
             var defaults = new UpdateConfig();
@@ -53,6 +53,7 @@ public sealed class UpdateService
         var info = new UpdateInfo
         {
             Current = CurrentVersion,
+            Edition = AppEdition.Label,
             LocalHash = LocalExeHash()
         };
 
@@ -81,7 +82,7 @@ public sealed class UpdateService
             info.Notes = release.Body;
             info.HtmlUrl = release.HtmlUrl;
 
-            var asset = PickAsset(release.Assets, info.Latest!);
+            var asset = PickAsset(release.Assets, info.Latest!, AppEdition.Current);
             if (asset is not null)
             {
                 info.AssetName = asset.Name;
@@ -93,6 +94,10 @@ public sealed class UpdateService
                     info.Sha256Url = side.BrowserDownloadUrl;
                     info.RemoteHash = await FetchSha256Async(side.BrowserDownloadUrl, cancellationToken).ConfigureAwait(false);
                 }
+            }
+            else
+            {
+                info.Error = $"Нет артефакта для edition={AppEdition.Label}";
             }
 
             var cmp = CompareVersions(info.Latest!, info.Current);
@@ -116,7 +121,7 @@ public sealed class UpdateService
     public async Task ApplyAsync(UpdateInfo info, IProgress<string>? progress = null, CancellationToken cancellationToken = default)
     {
         if (string.IsNullOrWhiteSpace(info.AssetUrl))
-            throw new InvalidOperationException("В релизе нет windows-amd64.zip");
+            throw new InvalidOperationException($"В релизе нет пакета для edition={AppEdition.Label}");
 
         var stage = Path.Combine(AppPaths.Root, "update-stage");
         if (Directory.Exists(stage))
@@ -124,7 +129,7 @@ public sealed class UpdateService
         Directory.CreateDirectory(stage);
 
         var zipPath = Path.Combine(stage, info.AssetName ?? "update.zip");
-        progress?.Report("Скачивание…");
+        progress?.Report($"Скачивание ({AppEdition.Label})…");
         await DownloadAsync(info.AssetUrl!, zipPath, cancellationToken).ConfigureAwait(false);
 
         progress?.Report("Распаковка…");
@@ -133,6 +138,14 @@ public sealed class UpdateService
 
         var newExe = Directory.EnumerateFiles(unpacked, "Manta.exe", SearchOption.AllDirectories).FirstOrDefault()
                      ?? throw new FileNotFoundException("В архиве нет Manta.exe");
+
+        // Проверяем, что пакет той же edition.
+        var expectFlag = AppEdition.Current == AppEditionKind.Installed
+            ? AppEdition.InstalledFlagName
+            : AppEdition.PortableFlagName;
+        var flagPath = Path.Combine(Path.GetDirectoryName(newExe)!, expectFlag);
+        if (!File.Exists(flagPath))
+            throw new InvalidOperationException($"В пакете нет {expectFlag} — отказ обновлять «чужую» edition.");
 
         if (!string.IsNullOrWhiteSpace(info.RemoteHash))
         {
@@ -145,8 +158,8 @@ public sealed class UpdateService
                      ?? throw new InvalidOperationException("Не удалось определить путь текущего exe.");
 
         progress?.Report("Запуск подмены…");
-        UpdateApplier.SpawnSwap(stage, newExe, target);
-        AppLog.Info("Update helper spawned; exiting for swap.");
+        UpdateApplier.SpawnSwap(stage, Path.GetDirectoryName(newExe)!, target);
+        AppLog.Info($"Update helper spawned (edition={AppEdition.Label}); exiting for swap.");
     }
 
     private async Task DownloadAsync(string url, string dest, CancellationToken cancellationToken)
@@ -197,11 +210,14 @@ public sealed class UpdateService
         }
     }
 
-    private static GiteaAsset? PickAsset(IEnumerable<GiteaAsset> assets, string version)
+    private static GiteaAsset? PickAsset(IEnumerable<GiteaAsset> assets, string version, AppEditionKind edition)
     {
-        var want = $"manta-{version}-windows-amd64.zip";
+        var suffix = edition == AppEditionKind.Installed
+            ? "-windows-amd64-install.zip"
+            : "-windows-amd64-portable.zip";
+        var want = $"manta-{version}{suffix}";
         return assets.FirstOrDefault(a => string.Equals(a.Name, want, StringComparison.OrdinalIgnoreCase))
-               ?? assets.FirstOrDefault(a => a.Name.EndsWith("-windows-amd64.zip", StringComparison.OrdinalIgnoreCase));
+               ?? assets.FirstOrDefault(a => a.Name.EndsWith(suffix, StringComparison.OrdinalIgnoreCase));
     }
 
     public static int CompareVersions(string a, string b)
