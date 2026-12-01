@@ -10,9 +10,10 @@
     <UseWindowsForms>true</UseWindowsForms>
     <RootNamespace>Manta</RootNamespace>
     <AssemblyName>Manta</AssemblyName>
-    <Version>0.8.3</Version>
+    <Version>0.8.4</Version>
     <ApplicationTitle>Manta</ApplicationTitle>
     <StartupObject>Manta.Program</StartupObject>
+    <ApplicationIcon>Assets\app.ico</ApplicationIcon>
   </PropertyGroup>
 
   <ItemGroup>
@@ -23,6 +24,7 @@
   </ItemGroup>
 
   <ItemGroup>
+    <Resource Include="Assets\app.ico" />
     <Content Include="Assets\terminal\**\*">
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
     </Content>

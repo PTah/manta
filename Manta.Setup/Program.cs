@@ -171,6 +171,7 @@ internal static class Program
                 shortcut.TargetPath = exePath;
                 shortcut.WorkingDirectory = Path.GetDirectoryName(exePath);
                 shortcut.Description = "Manta — RDP/SSH менеджер";
+                shortcut.IconLocation = exePath + ",0";
                 shortcut.Save();
                 Marshal.FinalReleaseComObject(shortcut);
             }

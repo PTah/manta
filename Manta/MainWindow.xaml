@@ -4,6 +4,7 @@
         Title="Manta — менеджер сессий RDP/SSH"
         Height="720" Width="1200"
         WindowStartupLocation="CenterScreen"
+        Icon="pack://application:,,,/Assets/app.ico"
         Background="#1E1E1E"
         Foreground="#DDDDDD">
     <DockPanel>
