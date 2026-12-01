@@ -7,22 +7,22 @@ public static class RuDate
 {
     public static readonly CultureInfo Ru = CultureInfo.GetCultureInfo("ru-RU");
 
-    public const string Date = "dd/MM/yyyy";
-    public const string DateTime = "dd/MM/yyyy HH:mm:ss";
-    public const string DateTimeMs = "dd/MM/yyyy HH:mm:ss.fff";
-    public const string FileStamp = "ddMMyyyy";
+    public const string DatePattern = "dd/MM/yyyy";
+    public const string DateTimePattern = "dd/MM/yyyy HH:mm:ss";
+    public const string DateTimeMsPattern = "dd/MM/yyyy HH:mm:ss.fff";
+    public const string FileStampPattern = "ddMMyyyy";
 
-    public static string FormatDate(DateTime value) => value.ToString(Date, Ru);
+    public static string FormatDate(System.DateTime value) => value.ToString(DatePattern, Ru);
 
-    public static string FormatDateTime(DateTime value) => value.ToString(DateTime, Ru);
+    public static string FormatDateTime(System.DateTime value) => value.ToString(DateTimePattern, Ru);
 
-    public static string FormatDateTimeMs(DateTime value) => value.ToString(DateTimeMs, Ru);
+    public static string FormatDateTimeMs(System.DateTime value) => value.ToString(DateTimeMsPattern, Ru);
 
-    public static string FormatFileStamp(DateTime value) => value.ToString(FileStamp, Ru);
+    public static string FormatFileStamp(System.DateTime value) => value.ToString(FileStampPattern, Ru);
 
-    public static string NowDate() => FormatDate(DateTime.Now);
+    public static string NowDate() => FormatDate(System.DateTime.Now);
 
-    public static string NowDateTimeMs() => FormatDateTimeMs(DateTime.Now);
+    public static string NowDateTimeMs() => FormatDateTimeMs(System.DateTime.Now);
 
-    public static string TodayFileStamp() => FormatFileStamp(DateTime.Now);
+    public static string TodayFileStamp() => FormatFileStamp(System.DateTime.Now);
 }
