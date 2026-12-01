@@ -7,6 +7,9 @@ public sealed class AppSettings
     public double ExplorerWidth { get; set; } = 320;
     public bool ExplorerVisible { get; set; } = true;
 
+    /// <summary>Ширина левой панели сессий (px).</summary>
+    public double SidebarWidth { get; set; } = 300;
+
     /// <summary>System | Light | Night | Custom — по умолчанию системная.</summary>
     public string ThemeMode { get; set; } = ThemeService.ModeSystem;
 

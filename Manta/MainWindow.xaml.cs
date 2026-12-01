@@ -34,15 +34,46 @@ public partial class MainWindow : Window
         _settings = settings ?? AppSettings.Load();
         _profiles = new ProfileRepository(_secrets);
         _sessions = new SessionFactory(_secrets, _vault);
+        ApplySidebarWidth(_settings.SidebarWidth);
         RefreshProfiles();
         Loaded += OnLoadedOnce;
         Closed += (_, _) =>
         {
+            PersistSidebarWidth();
             PersistOpenSessions();
             PersistExpandedGroups();
             DisposeSessionTabs();
         };
     }
+
+    private void ApplySidebarWidth(double width)
+    {
+        if (width is < 160 or > 640)
+            width = 300;
+        SidebarColumn.Width = new GridLength(width);
+    }
+
+    private void PersistSidebarWidth()
+    {
+        try
+        {
+            if (SidebarColumn.Width.IsAbsolute)
+            {
+                var w = SidebarColumn.Width.Value;
+                if (Math.Abs(w - _settings.SidebarWidth) < 0.5)
+                    return;
+                _settings.SidebarWidth = w;
+                _settings.Save();
+            }
+        }
+        catch (Exception ex)
+        {
+            AppLog.Warn("PersistSidebarWidth failed: " + ex.Message);
+        }
+    }
+
+    private void SidebarSplitter_OnDragCompleted(object sender, System.Windows.Controls.Primitives.DragCompletedEventArgs e) =>
+        PersistSidebarWidth();
 
     private static SolidColorBrush CreateFrozenBrush(byte r, byte g, byte b)
     {
