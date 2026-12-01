@@ -10,20 +10,38 @@ public static class Program
     [STAThread]
     public static void Main(string[] args)
     {
-        if (UpdateApplier.TryHandle(args))
-            return;
+        try
+        {
+            if (UpdateApplier.TryHandle(args))
+                return;
 
-        var ru = RuDate.Ru;
-        CultureInfo.DefaultThreadCurrentCulture = ru;
-        CultureInfo.DefaultThreadCurrentUICulture = ru;
-        CultureInfo.CurrentCulture = ru;
-        CultureInfo.CurrentUICulture = ru;
+            var ru = RuDate.Ru;
+            CultureInfo.DefaultThreadCurrentCulture = ru;
+            CultureInfo.DefaultThreadCurrentUICulture = ru;
+            CultureInfo.CurrentCulture = ru;
+            CultureInfo.CurrentUICulture = ru;
 
-        AppPaths.EnsureCreated();
-        AppLog.Init();
+            AppPaths.EnsureCreated();
+            AppLog.Init();
 
-        var app = new App();
-        app.InitializeComponent();
-        app.Run();
+            var app = new App();
+            app.InitializeComponent();
+            app.Run();
+        }
+        catch (Exception ex)
+        {
+            try
+            {
+                MessageBox.Show(
+                    $"Не удалось запустить Manta:\n{ex.Message}\n\n{ex}",
+                    "Manta",
+                    MessageBoxButton.OK,
+                    MessageBoxImage.Error);
+            }
+            catch
+            {
+                // last resort
+            }
+        }
     }
 }

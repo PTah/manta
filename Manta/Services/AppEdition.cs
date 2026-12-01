@@ -16,12 +16,23 @@ public static class AppEdition
     public const string PortableFlagName = "portable.flag";
     public const string InstalledFlagName = "installed.flag";
 
+    // Важно: BaseDirectory должен инициализироваться ДО Current
+    // (статические поля — в порядке объявления в файле).
+    public static string BaseDirectory { get; } = ResolveBaseDirectory();
+
     public static AppEditionKind Current { get; } = Detect();
 
     public static string Label => Current == AppEditionKind.Installed ? "install" : "portable";
 
-    public static string BaseDirectory { get; } =
-        AppContext.BaseDirectory.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+    private static string ResolveBaseDirectory()
+    {
+        var dir = AppContext.BaseDirectory;
+        if (string.IsNullOrWhiteSpace(dir))
+            dir = AppDomain.CurrentDomain.BaseDirectory;
+        if (string.IsNullOrWhiteSpace(dir))
+            dir = Path.GetDirectoryName(Environment.ProcessPath) ?? ".";
+        return dir.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+    }
 
     private static AppEditionKind Detect()
     {
@@ -31,15 +42,15 @@ public static class AppEdition
         if (File.Exists(Path.Combine(dir, InstalledFlagName)))
             return AppEditionKind.Installed;
 
-        var programs = Path.Combine(
-            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-            "Programs", "Manta");
-        var pf = Path.Combine(
-            Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles),
-            "Manta");
+        var localPrograms = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+        var programs = string.IsNullOrEmpty(localPrograms)
+            ? null
+            : Path.Combine(localPrograms, "Programs", "Manta");
+        var pfRoot = Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles);
+        var pf = string.IsNullOrEmpty(pfRoot) ? null : Path.Combine(pfRoot, "Manta");
 
-        if (dir.StartsWith(programs, StringComparison.OrdinalIgnoreCase) ||
-            dir.StartsWith(pf, StringComparison.OrdinalIgnoreCase))
+        if ((programs is not null && dir.StartsWith(programs, StringComparison.OrdinalIgnoreCase)) ||
+            (pf is not null && dir.StartsWith(pf, StringComparison.OrdinalIgnoreCase)))
             return AppEditionKind.Installed;
 
         return AppEditionKind.Portable;

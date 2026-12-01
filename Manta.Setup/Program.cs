@@ -106,15 +106,15 @@ internal static class Program
                 return;
         }
 
-        try
+        foreach (var lnk in ShortcutPaths())
         {
-            var shortcut = Path.Combine(
-                Environment.GetFolderPath(Environment.SpecialFolder.StartMenu),
-                "Programs", "Manta.lnk");
-            if (File.Exists(shortcut))
-                File.Delete(shortcut);
+            try
+            {
+                if (File.Exists(lnk))
+                    File.Delete(lnk);
+            }
+            catch { /* ignore */ }
         }
-        catch { /* ignore */ }
 
         try
         {
@@ -145,25 +145,40 @@ internal static class Program
         return tmp;
     }
 
-    private static void CreateShortcut(string exePath)
+    private static IEnumerable<string> ShortcutPaths()
     {
         var programs = Path.Combine(
             Environment.GetFolderPath(Environment.SpecialFolder.StartMenu),
             "Programs");
-        Directory.CreateDirectory(programs);
-        var lnk = Path.Combine(programs, "Manta.lnk");
+        var desktop = Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory);
+        yield return Path.Combine(programs, "Manta.lnk");
+        if (!string.IsNullOrEmpty(desktop))
+            yield return Path.Combine(desktop, "Manta.lnk");
+    }
 
+    private static void CreateShortcut(string exePath)
+    {
         // WScript.Shell COM — без лишних NuGet.
         var shellType = Type.GetTypeFromProgID("WScript.Shell")
                         ?? throw new InvalidOperationException("WScript.Shell недоступен");
         dynamic shell = Activator.CreateInstance(shellType)!;
-        var shortcut = shell.CreateShortcut(lnk);
-        shortcut.TargetPath = exePath;
-        shortcut.WorkingDirectory = Path.GetDirectoryName(exePath);
-        shortcut.Description = "Manta — RDP/SSH менеджер";
-        shortcut.Save();
-        Marshal.FinalReleaseComObject(shortcut);
-        Marshal.FinalReleaseComObject(shell);
+        try
+        {
+            foreach (var lnk in ShortcutPaths())
+            {
+                Directory.CreateDirectory(Path.GetDirectoryName(lnk)!);
+                var shortcut = shell.CreateShortcut(lnk);
+                shortcut.TargetPath = exePath;
+                shortcut.WorkingDirectory = Path.GetDirectoryName(exePath);
+                shortcut.Description = "Manta — RDP/SSH менеджер";
+                shortcut.Save();
+                Marshal.FinalReleaseComObject(shortcut);
+            }
+        }
+        finally
+        {
+            Marshal.FinalReleaseComObject(shell);
+        }
     }
 
     private static void WriteUninstallRegistry(string dir, string exePath)

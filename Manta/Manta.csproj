@@ -10,7 +10,7 @@
     <UseWindowsForms>true</UseWindowsForms>
     <RootNamespace>Manta</RootNamespace>
     <AssemblyName>Manta</AssemblyName>
-    <Version>0.8.2</Version>
+    <Version>0.8.3</Version>
     <ApplicationTitle>Manta</ApplicationTitle>
     <StartupObject>Manta.Program</StartupObject>
   </PropertyGroup>

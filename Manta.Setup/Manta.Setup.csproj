@@ -8,7 +8,7 @@
     <UseWindowsForms>true</UseWindowsForms>
     <RootNamespace>Manta.Setup</RootNamespace>
     <AssemblyName>Manta.Setup</AssemblyName>
-    <Version>0.8.2</Version>
+    <Version>0.8.3</Version>
     <ApplicationTitle>Manta Setup</ApplicationTitle>
     <!-- Один exe без соседних DLL; нужен установленный .NET 8 Desktop Runtime -->
     <RuntimeIdentifier>win-x64</RuntimeIdentifier>
