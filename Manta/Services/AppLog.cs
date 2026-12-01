@@ -12,11 +12,12 @@ public static class AppLog
     public static void Init()
     {
         AppPaths.EnsureCreated();
-        _file = Path.Combine(AppPaths.LogsDir, $"manta-{DateTime.Now:yyyyMMdd}.log");
+        _file = Path.Combine(AppPaths.LogsDir, $"manta-{RuDate.TodayFileStamp()}.log");
         Info($"=== Manta {typeof(AppLog).Assembly.GetName().Version} start edition={AppEdition.Label} ===");
         Info($"Data: {AppPaths.Root}");
         Info($"Exe: {Environment.ProcessPath}");
         Info($"BaseDir: {AppEdition.BaseDirectory}");
+        Info($"Now: {RuDate.NowDateTimeMs()}");
     }
 
     public static void Info(string message) => Write("INFO", message);
@@ -37,7 +38,7 @@ public static class AppLog
             if (_file is null)
                 Init();
 
-            var line = $"{DateTime.Now:yyyy-MM-dd HH:mm:ss.fff} [{level}] {message}{Environment.NewLine}";
+            var line = $"{RuDate.NowDateTimeMs()} [{level}] {message}{Environment.NewLine}";
             lock (Gate)
                 File.AppendAllText(_file!, line, Encoding.UTF8);
         }

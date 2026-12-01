@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Windows;
 using Manta.Services;
 using Manta.Services.Update;
@@ -11,6 +12,12 @@ public static class Program
     {
         if (UpdateApplier.TryHandle(args))
             return;
+
+        var ru = RuDate.Ru;
+        CultureInfo.DefaultThreadCurrentCulture = ru;
+        CultureInfo.DefaultThreadCurrentUICulture = ru;
+        CultureInfo.CurrentCulture = ru;
+        CultureInfo.CurrentUICulture = ru;
 
         AppPaths.EnsureCreated();
         AppLog.Init();

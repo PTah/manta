@@ -61,7 +61,7 @@ public static class UpdateApplier
     {
         void Note(string msg)
         {
-            try { File.AppendAllText(logPath, $"{DateTime.Now:o} {msg}{Environment.NewLine}"); }
+            try { File.AppendAllText(logPath, $"{RuDate.NowDateTimeMs()} {msg}{Environment.NewLine}"); }
             catch { /* ignore */ }
         }
 

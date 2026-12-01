@@ -53,7 +53,7 @@ powershell -File scripts\Publish-MantaRelease.ps1
 
 ## Логи
 
-`{data}\logs\manta-YYYYMMDD.log`
+`{data}\logs\manta-DDMMYYYY.log` (даты в логах: `DD/MM/YYYY HH:mm:ss.fff`)
 
 ## Репозиторий
 
