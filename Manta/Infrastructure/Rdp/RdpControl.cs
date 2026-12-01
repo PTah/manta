@@ -1,18 +1,16 @@
 using System.Reflection;
+using System.Runtime.InteropServices;
 using System.Windows.Forms;
+using Microsoft.Win32;
 
 namespace Manta.Infrastructure.Rdp;
 
 /// <summary>
 /// RDP через системный ActiveX (mstscax) без COMReference в csproj —
-/// late binding, чтобы <c>dotnet build</c> работал без tlbimp/VS ResolveComReference.
-/// Connect() — только после отрисовки контрола.
+/// late binding, CLSID берётся из зарегистрированных ProgID.
 /// </summary>
 public sealed class RdpControl : AxHost
 {
-    // MsRdpClient9NotSafeForScripting
-    private const string MsRdpClient9Clsid = "8b918b82-7985-4c24-89df-c33ad2bbcdcd";
-
     private object? _ocx;
     private System.Windows.Forms.Timer? _pollTimer;
     private short _lastConnected = -1;
@@ -20,9 +18,54 @@ public sealed class RdpControl : AxHost
     public event Action? Connected;
     public event Action<int, string>? Disconnected;
 
-    public RdpControl() : base(MsRdpClient9Clsid)
+    public RdpControl(string clsid) : base(clsid)
     {
     }
+
+    /// <summary>
+    /// Находит зарегистрированный CLSID mstscax (новые версии первыми).
+    /// Раньше в коде была опечатка GUID (…cdcd вместо …FBCD) → REGDB_E_CLASSNOTREG.
+    /// </summary>
+    public static string? ResolveClsid()
+    {
+        string[] progIds =
+        [
+            "MsTscAx.MsTscAx.13",
+            "MsTscAx.MsTscAx.12",
+            "MsTscAx.MsTscAx.11",
+            "MsTscAx.MsTscAx.10",
+            "MsTscAx.MsTscAx.9",
+            "MsRDP.MsRDP.12",
+            "MsRDP.MsRDP.11",
+            "MsRDP.MsRDP.10",
+            "MsRDP.MsRDP.9",
+            "MsTscAx.MsTscAx"
+        ];
+
+        foreach (var progId in progIds)
+        {
+            try
+            {
+                var t = Type.GetTypeFromProgID(progId, throwOnError: false);
+                if (t is not null && t.GUID != Guid.Empty && IsClsidRegistered(t.GUID))
+                    return t.GUID.ToString("D");
+            }
+            catch
+            {
+                /* try next */
+            }
+
+            var fromReg = ReadClsidFromProgId(progId);
+            if (fromReg is not null && IsClsidRegistered(fromReg.Value))
+                return fromReg.Value.ToString("D");
+        }
+
+        // Известный корректный CLSID MsTscAx.MsTscAx.10
+        var fallback = Guid.Parse("8B918B82-7985-4C24-89DF-C33AD2BBFBCD");
+        return IsClsidRegistered(fallback) ? fallback.ToString("D") : null;
+    }
+
+    public static bool IsAvailable() => ResolveClsid() is not null;
 
     public bool IsSessionConnected => GetConnectedState() == 1;
 
@@ -53,17 +96,17 @@ public sealed class RdpControl : AxHost
         rdp.Server = server;
         rdp.UserName = username;
 
-        dynamic adv = rdp.AdvancedSettings9;
-        adv.RDPPort = port;
-        adv.ClearTextPassword = password;
-        adv.SmartSizing = true;
-        adv.EnableCredSspSupport = true;
-        adv.RedirectClipboard = true;
-        adv.RedirectDrives = false;
+        dynamic adv = GetAdvancedSettings(rdp);
+        TrySet(adv, "RDPPort", port);
+        TrySet(adv, "ClearTextPassword", password);
+        TrySet(adv, "SmartSizing", true);
+        TrySet(adv, "EnableCredSspSupport", true);
+        TrySet(adv, "RedirectClipboard", true);
+        TrySet(adv, "RedirectDrives", false);
 
-        rdp.ColorDepth = 32;
-        rdp.DesktopWidth = Width > 0 ? Width : 1280;
-        rdp.DesktopHeight = Height > 0 ? Height : 720;
+        TrySet(rdp, "ColorDepth", 32);
+        TrySet(rdp, "DesktopWidth", Width > 0 ? Width : 1280);
+        TrySet(rdp, "DesktopHeight", Height > 0 ? Height : 720);
         rdp.Connect();
     }
 
@@ -79,7 +122,7 @@ public sealed class RdpControl : AxHost
         }
         catch
         {
-            // Старые серверы могут не поддерживать смену разрешения на лету.
+            // Старые серверы / клиенты могут не поддерживать.
         }
     }
 
@@ -90,6 +133,42 @@ public sealed class RdpControl : AxHost
 
         dynamic rdp = _ocx;
         rdp.Disconnect();
+    }
+
+    private static object GetAdvancedSettings(dynamic rdp)
+    {
+        foreach (var name in new[] { "AdvancedSettings9", "AdvancedSettings8", "AdvancedSettings7", "AdvancedSettings2", "AdvancedSettings" })
+        {
+            try
+            {
+                var adv = rdp.GetType().InvokeMember(name, BindingFlags.GetProperty, null, (object)rdp, null);
+                if (adv is not null)
+                    return adv;
+            }
+            catch
+            {
+                /* try next */
+            }
+        }
+
+        throw new InvalidOperationException("У RDP ActiveX нет AdvancedSettings.");
+    }
+
+    private static void TrySet(object target, string property, object value)
+    {
+        try
+        {
+            target.GetType().InvokeMember(
+                property,
+                BindingFlags.SetProperty,
+                null,
+                target,
+                [value]);
+        }
+        catch
+        {
+            /* optional property */
+        }
     }
 
     private void StartConnectionPolling()
@@ -116,7 +195,6 @@ public sealed class RdpControl : AxHost
 
         if (prev == 1 && state != 1)
         {
-            // Точный discReason без IMsTscAxEvents недоступен — отдаём обобщённый код.
             var reason = state == 0
                 ? "Сессия RDP отключена."
                 : $"Состояние RDP изменилось (Connected={state}).";
@@ -143,5 +221,45 @@ public sealed class RdpControl : AxHost
         {
             return 0;
         }
+    }
+
+    private static Guid? ReadClsidFromProgId(string progId)
+    {
+        try
+        {
+            using var key = Registry.ClassesRoot.OpenSubKey(progId + @"\CLSID");
+            var s = key?.GetValue(null) as string;
+            return Guid.TryParse(s, out var g) ? g : null;
+        }
+        catch
+        {
+            return null;
+        }
+    }
+
+    private static bool IsClsidRegistered(Guid clsid)
+    {
+        try
+        {
+            using var key = Registry.ClassesRoot.OpenSubKey($@"CLSID\{{{clsid:D}}}\InprocServer32");
+            return key is not null;
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
+    public static string FormatInitError(Exception ex)
+    {
+        if (ex is COMException { ErrorCode: unchecked((int)0x80040154) } ||
+            ex.HResult == unchecked((int)0x80040154))
+        {
+            return "Компонент RDP (mstscax) не зарегистрирован в системе. " +
+                   "Установите «Клиент удалённого рабочего стола» / Remote Desktop Connection, " +
+                   "либо выполните: regsvr32 %SystemRoot%\\System32\\mstscax.dll";
+        }
+
+        return ex.Message;
     }
 }

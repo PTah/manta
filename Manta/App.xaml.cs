@@ -32,11 +32,26 @@ public partial class App : System.Windows.Application
     private void App_OnDispatcherUnhandledException(object sender, DispatcherUnhandledExceptionEventArgs e)
     {
         AppLog.Error("DispatcherUnhandledException", e.Exception);
-        MessageBox.Show(
-            $"Ошибка: {e.Exception.Message}\n\nПодробности в логе:\n{AppLog.CurrentFile}",
-            "Manta",
-            MessageBoxButton.OK,
-            MessageBoxImage.Error);
         e.Handled = true;
+
+        // Нельзя MessageBox прямо из части жизненного цикла WinForms/AxHost —
+        // получим «Работа диспетчера приостановлена».
+        var msg = e.Exception.Message;
+        var log = AppLog.CurrentFile;
+        Dispatcher.BeginInvoke(() =>
+        {
+            try
+            {
+                MessageBox.Show(
+                    $"Ошибка: {msg}\n\nПодробности в логе:\n{log}",
+                    "Manta",
+                    MessageBoxButton.OK,
+                    MessageBoxImage.Error);
+            }
+            catch
+            {
+                /* ignore */
+            }
+        }, DispatcherPriority.ApplicationIdle);
     }
 }
