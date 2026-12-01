@@ -68,33 +68,18 @@ public partial class MainWindow : Window
         if (ProfilesList.SelectedItem is not ConnectionProfile selected)
             return;
 
-        if (selected.Kind == ConnectionKind.Ssh)
-        {
-            var view = new SshSessionView(selected, _sessions);
-            var tab = new TabItem
-            {
-                Header = $"SSH: {selected.DisplayTitle}",
-                Content = view,
-                Tag = view
-            };
-            SessionsTabs.Items.Add(tab);
-            SessionsTabs.SelectedItem = tab;
-            return;
-        }
+        UserControl view = selected.Kind == ConnectionKind.Ssh
+            ? new SshSessionView(selected, _sessions)
+            : new RdpSessionView(selected, _secrets);
 
-        var placeholder = new TabItem
+        var tab = new TabItem
         {
-            Header = $"RDP: {selected.DisplayTitle}",
-            Content = new TextBlock
-            {
-                Margin = new Thickness(16),
-                TextWrapping = TextWrapping.Wrap,
-                Foreground = System.Windows.Media.Brushes.LightGray,
-                Text = $"RDP {selected.Username}@{selected.Host}:{selected.Port}\n\nЖивая сессия — этап 4."
-            }
+            Header = $"{selected.KindLabel}: {selected.DisplayTitle}",
+            Content = view,
+            Tag = view
         };
-        SessionsTabs.Items.Add(placeholder);
-        SessionsTabs.SelectedItem = placeholder;
+        SessionsTabs.Items.Add(tab);
+        SessionsTabs.SelectedItem = tab;
     }
 
     private void EditAndSave(ConnectionProfile? existing)

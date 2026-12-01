@@ -9,7 +9,7 @@
     <DockPanel>
         <StatusBar DockPanel.Dock="Bottom" Background="#2D2D30" Foreground="#CCCCCC">
             <StatusBarItem>
-                <TextBlock x:Name="StatusText" Text="Этап 2: SSH + xterm" />
+                <TextBlock x:Name="StatusText" Text="Этап 4: SSH/SFTP + RDP" />
             </StatusBarItem>
         </StatusBar>
 
@@ -57,7 +57,7 @@
                     <StackPanel Margin="24" MaxWidth="680" HorizontalAlignment="Left">
                         <TextBlock Text="Manta" FontSize="32" FontWeight="Bold" Foreground="#FFFFFF" Margin="0,0,0,8" />
                         <TextBlock TextWrapping="Wrap" Foreground="#CCCCCC" FontSize="14" LineHeight="22"
-                                   Text="Двойной клик по SSH-профилю открывает терминал (WebView2 + xterm.js). RDP — на этапе 4." />
+                                   Text="Двойной клик по профилю открывает SSH (xterm+SFTP) или RDP (MSTSC ActiveX)." />
                         <TextBlock Margin="0,16,0,0" Foreground="#888888" FontSize="12"
                                    Text="{Binding ElementName=DataPathHint, Path=Text}" />
                         <TextBlock x:Name="DataPathHint" Visibility="Collapsed" />
