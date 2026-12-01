@@ -116,6 +116,59 @@ public sealed class ProfileRepository
             return _profiles.FirstOrDefault(p => p.Id == id)?.Clone();
     }
 
+    /// <summary>Переименовать категорию у всех профилей (группировка).</summary>
+    public int RenameCategory(string? oldName, string? newName)
+    {
+        oldName = NormalizeCategory(oldName);
+        newName = NormalizeCategory(newName);
+        if (string.Equals(oldName, newName, StringComparison.OrdinalIgnoreCase))
+            return 0;
+
+        lock (_gate)
+        {
+            var n = 0;
+            foreach (var p in _profiles)
+            {
+                var cur = NormalizeCategory(p.Category);
+                if (!string.Equals(cur, oldName, StringComparison.OrdinalIgnoreCase))
+                    continue;
+                p.Category = newName;
+                p.UpdatedAt = DateTimeOffset.UtcNow;
+                n++;
+            }
+
+            if (n > 0)
+                PersistUnlocked();
+            return n;
+        }
+    }
+
+    /// <summary>Снять категорию у профилей группы.</summary>
+    public int ClearCategory(string? category)
+    {
+        category = NormalizeCategory(category);
+        lock (_gate)
+        {
+            var n = 0;
+            foreach (var p in _profiles)
+            {
+                var cur = NormalizeCategory(p.Category);
+                if (!string.Equals(cur, category, StringComparison.OrdinalIgnoreCase))
+                    continue;
+                p.Category = null;
+                p.UpdatedAt = DateTimeOffset.UtcNow;
+                n++;
+            }
+
+            if (n > 0)
+                PersistUnlocked();
+            return n;
+        }
+    }
+
+    public static string? NormalizeCategory(string? category) =>
+        string.IsNullOrWhiteSpace(category) ? null : category.Trim();
+
     private void PersistUnlocked()
     {
         AppPaths.EnsureCreated();

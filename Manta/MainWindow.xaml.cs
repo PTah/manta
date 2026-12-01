@@ -11,6 +11,9 @@ namespace Manta;
 
 public partial class MainWindow : Window
 {
+    public const string UngroupedKey = "";
+    public const string UngroupedTitle = "Без группы";
+
     private static readonly Brush TabDeadBrush = CreateFrozenBrush(0xE8, 0x3B, 0x3B);
 
     private readonly CredentialStore _secrets = new();
@@ -22,6 +25,8 @@ public partial class MainWindow : Window
     private readonly AppSettings _settings;
     private bool _restoring;
     private bool _persistReady;
+    private System.Windows.Point _dragStart;
+    private ProfileTreeItem? _dragItem;
 
     public MainWindow(AppSettings? settings = null)
     {
@@ -34,6 +39,7 @@ public partial class MainWindow : Window
         Closed += (_, _) =>
         {
             PersistOpenSessions();
+            PersistExpandedGroups();
             DisposeSessionTabs();
         };
     }
@@ -55,22 +61,125 @@ public partial class MainWindow : Window
         _persistReady = true;
     }
 
+    private ProfileTreeItem? SelectedTreeItem => ProfilesTree.SelectedItem as ProfileTreeItem;
+
+    private ConnectionProfile? SelectedProfile =>
+        SelectedTreeItem is { IsGroup: false, Profile: { } p } ? p : null;
+
     private void RefreshProfiles()
     {
-        ProfilesList.ItemsSource = null;
-        ProfilesList.ItemsSource = _profiles.All;
-        StatusText.Text = $"{AppEdition.Label} · профилей: {_profiles.All.Count} · {AppPaths.Root}";
+        var all = _profiles.All.ToList();
+        var expanded = new HashSet<string>(_settings.ExpandedSessionGroups ?? [], StringComparer.OrdinalIgnoreCase);
+
+        var groupNames = _settings.SessionGroups
+            .Concat(all.Select(p => ProfileRepository.NormalizeCategory(p.Category)).Where(c => c is not null).Select(c => c!))
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .OrderBy(c => c, StringComparer.OrdinalIgnoreCase)
+            .ToList();
+
+        // Синхронизировать явный список групп с реально используемыми.
+        foreach (var name in groupNames)
+        {
+            if (!_settings.SessionGroups.Any(g => string.Equals(g, name, StringComparison.OrdinalIgnoreCase)))
+                _settings.SessionGroups.Add(name);
+        }
+
+        var roots = new List<ProfileTreeItem>();
+        foreach (var name in groupNames)
+        {
+            var children = all
+                .Where(p => string.Equals(ProfileRepository.NormalizeCategory(p.Category), name, StringComparison.OrdinalIgnoreCase))
+                .OrderBy(p => p.DisplayTitle, StringComparer.OrdinalIgnoreCase)
+                .Select(ToProfileNode)
+                .ToList();
+
+            roots.Add(new ProfileTreeItem
+            {
+                Title = $"{name} ({children.Count})",
+                IsGroup = true,
+                GroupKey = name,
+                IsExpanded = expanded.Count == 0 || expanded.Contains(name),
+                Children = children
+            });
+        }
+
+        var ungrouped = all
+            .Where(p => ProfileRepository.NormalizeCategory(p.Category) is null)
+            .OrderBy(p => p.DisplayTitle, StringComparer.OrdinalIgnoreCase)
+            .Select(ToProfileNode)
+            .ToList();
+
+        if (ungrouped.Count > 0 || roots.Count == 0)
+        {
+            roots.Add(new ProfileTreeItem
+            {
+                Title = $"{UngroupedTitle} ({ungrouped.Count})",
+                IsGroup = true,
+                GroupKey = UngroupedKey,
+                IsExpanded = expanded.Count == 0 || expanded.Contains(UngroupedKey) || expanded.Contains(UngroupedTitle),
+                Children = ungrouped
+            });
+        }
+
+        ProfilesTree.ItemsSource = null;
+        ProfilesTree.ItemsSource = roots;
+        StatusText.Text = $"{AppEdition.Label} · профилей: {all.Count} · групп: {groupNames.Count} · {AppPaths.Root}";
     }
 
-    private void ProfilesList_OnContextMenuOpening(object sender, ContextMenuEventArgs e)
+    private static ProfileTreeItem ToProfileNode(ConnectionProfile p) => new()
     {
-        var has = ProfilesList.SelectedItem is ConnectionProfile;
-        CtxOpen.IsEnabled = has;
-        CtxEdit.IsEnabled = has;
-        CtxDelete.IsEnabled = has;
+        Title = p.DisplayTitle,
+        IsGroup = false,
+        GroupKey = ProfileRepository.NormalizeCategory(p.Category) ?? UngroupedKey,
+        Profile = p
+    };
+
+    private void PersistExpandedGroups()
+    {
+        try
+        {
+            if (ProfilesTree.ItemsSource is not IEnumerable<ProfileTreeItem> roots)
+                return;
+
+            _settings.ExpandedSessionGroups = roots
+                .Where(r => r.IsGroup && r.IsExpanded)
+                .Select(r => r.GroupKey)
+                .ToList();
+            _settings.Save();
+        }
+        catch (Exception ex)
+        {
+            AppLog.Warn("PersistExpandedGroups failed: " + ex.Message);
+        }
     }
 
-    private void ProfilesList_OnKeyDown(object sender, System.Windows.Input.KeyEventArgs e)
+    private void ProfilesTree_OnExpanded(object sender, RoutedEventArgs e)
+    {
+        if (e.OriginalSource is TreeViewItem { DataContext: ProfileTreeItem { IsGroup: true } })
+            PersistExpandedGroups();
+    }
+
+    private void ProfilesTree_OnCollapsed(object sender, RoutedEventArgs e)
+    {
+        if (e.OriginalSource is TreeViewItem { DataContext: ProfileTreeItem { IsGroup: true } })
+            PersistExpandedGroups();
+    }
+
+    private void ProfilesTree_OnContextMenuOpening(object sender, ContextMenuEventArgs e)
+    {
+        var item = SelectedTreeItem;
+        var isProfile = item is { IsGroup: false, Profile: not null };
+        var isNamedGroup = item is { IsGroup: true } && !string.IsNullOrEmpty(item.GroupKey);
+
+        CtxOpen.IsEnabled = isProfile;
+        CtxEdit.IsEnabled = isProfile;
+        CtxDelete.IsEnabled = isProfile;
+        CtxAddInGroup.IsEnabled = item is { IsGroup: true };
+        CtxRenameGroup.IsEnabled = isNamedGroup;
+        CtxDeleteGroup.IsEnabled = isNamedGroup;
+    }
+
+    private void ProfilesTree_OnKeyDown(object sender, System.Windows.Input.KeyEventArgs e)
     {
         if (e.Key == Key.Enter)
         {
@@ -79,22 +188,37 @@ public partial class MainWindow : Window
         }
         else if (e.Key == Key.Delete)
         {
-            DeleteProfile_Click(sender, e);
+            if (SelectedTreeItem is { IsGroup: true })
+                DeleteGroup_Click(sender, e);
+            else
+                DeleteProfile_Click(sender, e);
             e.Handled = true;
         }
     }
 
-    private void AddProfile_Click(object sender, RoutedEventArgs e) => EditAndSave(null);
+    private void ProfilesTree_OnMouseDoubleClick(object sender, MouseButtonEventArgs e)
+    {
+        if (SelectedProfile is not null)
+            OpenSelectedProfile();
+    }
+
+    private void AddProfile_Click(object sender, RoutedEventArgs e) => EditAndSave(null, preferredCategory: null);
+
+    private void AddProfileInGroup_Click(object sender, RoutedEventArgs e)
+    {
+        var group = SelectedTreeItem is { IsGroup: true } item ? item.GroupKey : null;
+        EditAndSave(null, preferredCategory: string.IsNullOrEmpty(group) ? null : group);
+    }
 
     private void EditProfile_Click(object sender, RoutedEventArgs e)
     {
-        if (ProfilesList.SelectedItem is ConnectionProfile selected)
-            EditAndSave(selected);
+        if (SelectedProfile is ConnectionProfile selected)
+            EditAndSave(selected, preferredCategory: null);
     }
 
     private void DeleteProfile_Click(object sender, RoutedEventArgs e)
     {
-        if (ProfilesList.SelectedItem is not ConnectionProfile selected)
+        if (SelectedProfile is not ConnectionProfile selected)
             return;
 
         var confirm = MessageBox.Show(
@@ -114,15 +238,156 @@ public partial class MainWindow : Window
         PersistOpenSessions();
     }
 
-    private void OpenProfile_Click(object sender, RoutedEventArgs e) => OpenSelectedProfile();
+    private void AddGroup_Click(object sender, RoutedEventArgs e)
+    {
+        var dlg = new TextPromptWindow("Новая группа", "Имя группы (как папка в MobaXterm):") { Owner = this };
+        if (dlg.ShowDialog() != true)
+            return;
 
-    private void ProfilesList_OnMouseDoubleClick(object sender, MouseButtonEventArgs e) => OpenSelectedProfile();
+        var name = dlg.Value;
+        if (_settings.SessionGroups.Any(g => string.Equals(g, name, StringComparison.OrdinalIgnoreCase)))
+        {
+            MessageBox.Show(this, "Такая группа уже есть.", "Manta", MessageBoxButton.OK, MessageBoxImage.Information);
+            return;
+        }
+
+        _settings.SessionGroups.Add(name);
+        if (!_settings.ExpandedSessionGroups.Contains(name, StringComparer.OrdinalIgnoreCase))
+            _settings.ExpandedSessionGroups.Add(name);
+        _settings.Save();
+        RefreshProfiles();
+    }
+
+    private void RenameGroup_Click(object sender, RoutedEventArgs e)
+    {
+        if (SelectedTreeItem is not { IsGroup: true } group || string.IsNullOrEmpty(group.GroupKey))
+            return;
+
+        var dlg = new TextPromptWindow("Переименовать группу", "Новое имя группы:", group.GroupKey) { Owner = this };
+        if (dlg.ShowDialog() != true)
+            return;
+
+        var newName = dlg.Value;
+        if (string.Equals(newName, group.GroupKey, StringComparison.OrdinalIgnoreCase))
+            return;
+
+        if (_settings.SessionGroups.Any(g => string.Equals(g, newName, StringComparison.OrdinalIgnoreCase)) ||
+            _profiles.All.Any(p => string.Equals(ProfileRepository.NormalizeCategory(p.Category), newName, StringComparison.OrdinalIgnoreCase)))
+        {
+            MessageBox.Show(this, "Группа с таким именем уже существует.", "Manta", MessageBoxButton.OK, MessageBoxImage.Warning);
+            return;
+        }
+
+        _profiles.RenameCategory(group.GroupKey, newName);
+        _settings.SessionGroups.RemoveAll(g => string.Equals(g, group.GroupKey, StringComparison.OrdinalIgnoreCase));
+        _settings.SessionGroups.Add(newName);
+        _settings.ExpandedSessionGroups = _settings.ExpandedSessionGroups
+            .Select(g => string.Equals(g, group.GroupKey, StringComparison.OrdinalIgnoreCase) ? newName : g)
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToList();
+        _settings.Save();
+        RefreshProfiles();
+    }
+
+    private void DeleteGroup_Click(object sender, RoutedEventArgs e)
+    {
+        if (SelectedTreeItem is not { IsGroup: true } group || string.IsNullOrEmpty(group.GroupKey))
+            return;
+
+        var count = group.Children.Count;
+        var ask = MessageBox.Show(
+            this,
+            count > 0
+                ? $"Удалить группу «{group.GroupKey}»?\nПрофили ({count}) останутся в «{UngroupedTitle}»."
+                : $"Удалить пустую группу «{group.GroupKey}»?",
+            "Manta",
+            MessageBoxButton.YesNo,
+            MessageBoxImage.Question);
+        if (ask != MessageBoxResult.Yes)
+            return;
+
+        _profiles.ClearCategory(group.GroupKey);
+        _settings.SessionGroups.RemoveAll(g => string.Equals(g, group.GroupKey, StringComparison.OrdinalIgnoreCase));
+        _settings.ExpandedSessionGroups.RemoveAll(g => string.Equals(g, group.GroupKey, StringComparison.OrdinalIgnoreCase));
+        _settings.Save();
+        RefreshProfiles();
+    }
+
+    private void OpenProfile_Click(object sender, RoutedEventArgs e) => OpenSelectedProfile();
 
     private void OpenSelectedProfile()
     {
-        if (ProfilesList.SelectedItem is not ConnectionProfile selected)
+        if (SelectedProfile is not ConnectionProfile selected)
             return;
         OpenProfileSession(selected, activate: true, persist: true);
+    }
+
+    private void ProfilesTree_OnPreviewMouseLeftButtonDown(object sender, MouseButtonEventArgs e)
+    {
+        _dragStart = e.GetPosition(null);
+        _dragItem = FindTreeItem(e.OriginalSource as DependencyObject);
+    }
+
+    private void ProfilesTree_OnPreviewMouseMove(object sender, System.Windows.Input.MouseEventArgs e)
+    {
+        if (e.LeftButton != MouseButtonState.Pressed || _dragItem is null || _dragItem.IsGroup || _dragItem.Profile is null)
+            return;
+
+        var pos = e.GetPosition(null);
+        if (Math.Abs(pos.X - _dragStart.X) < SystemParameters.MinimumHorizontalDragDistance &&
+            Math.Abs(pos.Y - _dragStart.Y) < SystemParameters.MinimumVerticalDragDistance)
+            return;
+
+        DragDrop.DoDragDrop(ProfilesTree, _dragItem, System.Windows.DragDropEffects.Move);
+        _dragItem = null;
+    }
+
+    private void ProfilesTree_OnDragOver(object sender, System.Windows.DragEventArgs e)
+    {
+        var target = FindTreeItem(e.OriginalSource as DependencyObject);
+        var ok = e.Data.GetDataPresent(typeof(ProfileTreeItem)) &&
+                 target is { IsGroup: true };
+        e.Effects = ok ? System.Windows.DragDropEffects.Move : System.Windows.DragDropEffects.None;
+        e.Handled = true;
+    }
+
+    private void ProfilesTree_OnDrop(object sender, System.Windows.DragEventArgs e)
+    {
+        if (e.Data.GetData(typeof(ProfileTreeItem)) is not ProfileTreeItem dragged || dragged.Profile is null)
+            return;
+
+        var target = FindTreeItem(e.OriginalSource as DependencyObject);
+        if (target is not { IsGroup: true })
+            return;
+
+        var newCat = string.IsNullOrEmpty(target.GroupKey) ? null : target.GroupKey;
+        var profile = dragged.Profile.Clone();
+        if (string.Equals(ProfileRepository.NormalizeCategory(profile.Category), newCat, StringComparison.OrdinalIgnoreCase))
+            return;
+
+        profile.Category = newCat;
+        _profiles.Upsert(profile, password: null, passphrase: null, clearPassword: false, clearPassphrase: false);
+        if (newCat is not null &&
+            !_settings.SessionGroups.Any(g => string.Equals(g, newCat, StringComparison.OrdinalIgnoreCase)))
+        {
+            _settings.SessionGroups.Add(newCat);
+            _settings.Save();
+        }
+
+        RefreshProfiles();
+        e.Handled = true;
+    }
+
+    private static ProfileTreeItem? FindTreeItem(DependencyObject? source)
+    {
+        while (source is not null)
+        {
+            if (source is TreeViewItem { DataContext: ProfileTreeItem item })
+                return item;
+            source = VisualTreeHelper.GetParent(source);
+        }
+
+        return null;
     }
 
     private TabItem? FindTabByProfileId(Guid profileId) =>
@@ -300,22 +565,43 @@ public partial class MainWindow : Window
         dlg.ShowDialog();
     }
 
-    private void EditAndSave(ConnectionProfile? existing)
+    private void EditAndSave(ConnectionProfile? existing, string? preferredCategory)
     {
         try
         {
             AppLog.Info(existing is null ? "Add profile clicked" : $"Edit profile {existing.Id}");
-            var categories = _profiles.All
-                .Select(p => p.Category)
-                .Where(c => !string.IsNullOrWhiteSpace(c))
-                .Select(c => c!)
+            var categories = _settings.SessionGroups
+                .Concat(_profiles.All.Select(p => p.Category).Where(c => !string.IsNullOrWhiteSpace(c)).Select(c => c!))
+                .Distinct(StringComparer.OrdinalIgnoreCase)
                 .ToList();
 
-            var dlg = new ProfileEditWindow(existing, categories, _vault) { Owner = this };
+            var draft = existing;
+            if (draft is null && !string.IsNullOrWhiteSpace(preferredCategory))
+            {
+                draft = new ConnectionProfile { Category = preferredCategory };
+            }
+
+            var dlg = new ProfileEditWindow(draft, categories, _vault) { Owner = this };
             if (dlg.ShowDialog() != true)
                 return;
 
+            // Новый профиль из «добавить в группу» мог уже иметь Id — Upsert ок.
+            if (existing is null && draft is not null && draft.Id != Guid.Empty &&
+                _profiles.Find(draft.Id) is null)
+            {
+                // ProfileEdit clones existing; for preferredCategory we passed a new ConnectionProfile with Id.
+            }
+
             _profiles.Upsert(dlg.Profile, dlg.Password, dlg.Passphrase, dlg.ClearPassword, dlg.ClearPassphrase);
+
+            var cat = ProfileRepository.NormalizeCategory(dlg.Profile.Category);
+            if (cat is not null &&
+                !_settings.SessionGroups.Any(g => string.Equals(g, cat, StringComparison.OrdinalIgnoreCase)))
+            {
+                _settings.SessionGroups.Add(cat);
+                _settings.Save();
+            }
+
             RefreshProfiles();
             AppLog.Info($"Profile saved: {dlg.Profile.DisplayTitle}");
         }

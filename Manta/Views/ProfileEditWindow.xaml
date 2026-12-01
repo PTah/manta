@@ -17,12 +17,12 @@
                 <TextBlock Text="Имя" Margin="0,0,0,4" />
                 <TextBox x:Name="NameBox" Margin="0,0,0,10" />
 
-                <TextBlock Text="Категория" Margin="0,0,0,4" />
+                <TextBlock Text="Группа" Margin="0,0,0,4" />
                 <ComboBox x:Name="CategoryBox"
                           IsEditable="True"
                           IsTextSearchEnabled="True"
                           Margin="0,0,0,4" />
-                <TextBlock Text="Свободный ввод; в списке — уже использованные категории."
+                <TextBlock Text="Папка в дереве сессий (как в MobaXterm). Пусто — «Без группы»."
                            TextWrapping="Wrap"
                            Foreground="{DynamicResource App.FgDim}"
                            FontSize="11"

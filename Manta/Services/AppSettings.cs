@@ -19,6 +19,12 @@ public sealed class AppSettings
     /// <summary>Каталог OpenSSH (по умолчанию %USERPROFILE%\.ssh).</summary>
     public string SshDirectory { get; set; } = string.Empty;
 
+    /// <summary>Явно созданные группы сессий (даже пустые).</summary>
+    public List<string> SessionGroups { get; set; } = [];
+
+    /// <summary>Развёрнутые группы в дереве (по имени Category).</summary>
+    public List<string> ExpandedSessionGroups { get; set; } = [];
+
     public static AppSettings Load()
     {
         AppPaths.EnsureCreated();
@@ -30,6 +36,8 @@ public sealed class AppSettings
             var json = File.ReadAllText(AppPaths.SettingsFile);
             var s = JsonSerializer.Deserialize<AppSettings>(json) ?? new AppSettings();
             s.ThemeMode = ThemeService.NormalizeMode(s.ThemeMode, s.Theme);
+            s.SessionGroups ??= [];
+            s.ExpandedSessionGroups ??= [];
             return s;
         }
         catch
@@ -43,6 +51,8 @@ public sealed class AppSettings
         AppPaths.EnsureCreated();
         ThemeMode = ThemeService.NormalizeMode(ThemeMode, Theme);
         Theme = null; // больше не пишем legacy
+        SessionGroups ??= [];
+        ExpandedSessionGroups ??= [];
         var json = JsonSerializer.Serialize(this, new JsonSerializerOptions { WriteIndented = true });
         File.WriteAllText(AppPaths.SettingsFile, json);
     }

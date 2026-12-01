@@ -1,6 +1,7 @@
 ﻿<Window x:Class="Manta.MainWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:models="clr-namespace:Manta.Models"
         Title="Manta — менеджер сессий RDP/SSH"
         Height="720" Width="1200"
         WindowStartupLocation="CenterScreen"
@@ -21,7 +22,7 @@
 
             <DockPanel Grid.Column="0" Margin="8">
                 <TextBlock DockPanel.Dock="Top"
-                           Text="Профили"
+                           Text="Сессии"
                            FontSize="16"
                            FontWeight="SemiBold"
                            Margin="0,0,0,8" />
@@ -32,22 +33,49 @@
                         HorizontalAlignment="Stretch"
                         Margin="0,8,0,0" />
 
-                <ListBox x:Name="ProfilesList"
-                         BorderThickness="0"
-                         DisplayMemberPath="DisplayTitle"
-                         MouseDoubleClick="ProfilesList_OnMouseDoubleClick"
-                         KeyDown="ProfilesList_OnKeyDown"
-                         ContextMenuOpening="ProfilesList_OnContextMenuOpening">
-                    <ListBox.ContextMenu>
+                <TreeView x:Name="ProfilesTree"
+                          BorderThickness="0"
+                          Background="Transparent"
+                          AllowDrop="True"
+                          MouseDoubleClick="ProfilesTree_OnMouseDoubleClick"
+                          KeyDown="ProfilesTree_OnKeyDown"
+                          PreviewMouseLeftButtonDown="ProfilesTree_OnPreviewMouseLeftButtonDown"
+                          PreviewMouseMove="ProfilesTree_OnPreviewMouseMove"
+                          DragOver="ProfilesTree_OnDragOver"
+                          Drop="ProfilesTree_OnDrop"
+                          ContextMenuOpening="ProfilesTree_OnContextMenuOpening">
+                    <TreeView.Resources>
+                        <HierarchicalDataTemplate DataType="{x:Type models:ProfileTreeItem}"
+                                                  ItemsSource="{Binding Children}">
+                            <StackPanel Orientation="Horizontal">
+                                <TextBlock Text="{Binding KindGlyph}" Margin="0,0,6,0" />
+                                <TextBlock Text="{Binding Title}" FontWeight="{Binding TitleFontWeight}" />
+                            </StackPanel>
+                        </HierarchicalDataTemplate>
+                    </TreeView.Resources>
+                    <TreeView.ItemContainerStyle>
+                        <Style TargetType="TreeViewItem">
+                            <Setter Property="IsExpanded" Value="{Binding IsExpanded, Mode=TwoWay}" />
+                            <Setter Property="Padding" Value="2,2" />
+                            <Setter Property="Foreground" Value="{DynamicResource App.Fg}" />
+                            <EventSetter Event="Expanded" Handler="ProfilesTree_OnExpanded" />
+                            <EventSetter Event="Collapsed" Handler="ProfilesTree_OnCollapsed" />
+                        </Style>
+                    </TreeView.ItemContainerStyle>
+                    <TreeView.ContextMenu>
                         <ContextMenu>
                             <MenuItem x:Name="CtxOpen" Header="Открыть" Click="OpenProfile_Click" InputGestureText="Enter" />
                             <MenuItem x:Name="CtxEdit" Header="Изменить…" Click="EditProfile_Click" />
                             <MenuItem x:Name="CtxDelete" Header="Удалить…" Click="DeleteProfile_Click" />
                             <Separator />
+                            <MenuItem x:Name="CtxAddInGroup" Header="Добавить профиль в группу…" Click="AddProfileInGroup_Click" />
                             <MenuItem Header="Добавить профиль…" Click="AddProfile_Click" />
+                            <MenuItem Header="Новая группа…" Click="AddGroup_Click" />
+                            <MenuItem x:Name="CtxRenameGroup" Header="Переименовать группу…" Click="RenameGroup_Click" />
+                            <MenuItem x:Name="CtxDeleteGroup" Header="Удалить группу…" Click="DeleteGroup_Click" />
                         </ContextMenu>
-                    </ListBox.ContextMenu>
-                </ListBox>
+                    </TreeView.ContextMenu>
+                </TreeView>
             </DockPanel>
 
             <GridSplitter Grid.Column="1"
