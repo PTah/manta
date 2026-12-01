@@ -80,6 +80,22 @@
                     <ComboBoxItem Content="SSH" Tag="Ssh" />
                 </ComboBox>
 
+                <StackPanel x:Name="RdpOptionsPanel" Margin="0,0,0,10">
+                    <TextBlock Text="Обмен файлами RDP" Margin="0,0,0,4" />
+                    <CheckBox x:Name="RdpClipboardBox"
+                              Content="Буфер обмена (копировать файлы Ctrl+C / Ctrl+V в обе стороны)"
+                              IsChecked="True"
+                              Margin="0,0,0,4" />
+                    <CheckBox x:Name="RdpDrivesBox"
+                              Content="Локальные диски в сессии (\tsclient\C, …) — проводник туда/обратно"
+                              IsChecked="True"
+                              Margin="0,0,0,4" />
+                    <TextBlock TextWrapping="Wrap"
+                               Foreground="{DynamicResource App.FgDim}"
+                               FontSize="11"
+                               Text="Встроенный RDP ActiveX обычно не поддерживает перетаскивание мышью «как в mstsc». Надёжно: буфер и диски \tsclient." />
+                </StackPanel>
+
                 <TextBlock Text="Хост" Margin="0,0,0,4" />
                 <TextBox x:Name="HostBox" Margin="0,0,0,10" />
 

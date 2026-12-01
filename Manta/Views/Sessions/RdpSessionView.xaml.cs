@@ -71,7 +71,14 @@ public partial class RdpSessionView : UserControl, IDisposable, ISessionLiveStat
             rdp.Connected += () => SafeUi(() =>
             {
                 _connectedOnce = true;
-                SessionStatus.Text = $"RDP {_profile.Username}@{_profile.Host}:{_profile.Port} · online";
+                var extras = new List<string>();
+                if (_profile.RdpRedirectClipboard)
+                    extras.Add("буфер");
+                if (_profile.RdpRedirectDrives)
+                    extras.Add(@"диски \\tsclient");
+                var suffix = extras.Count > 0 ? " · файлы: " + string.Join(", ", extras) : "";
+                SessionStatus.Text =
+                    $"RDP {_profile.Username}@{_profile.Host}:{_profile.Port} · online{suffix}";
                 SetLive(true);
             });
             rdp.Disconnected += (code, reason) => SafeUi(() =>
@@ -228,8 +235,17 @@ public partial class RdpSessionView : UserControl, IDisposable, ISessionLiveStat
             }
 
             SessionStatus.Text = $"Подключение к {_profile.Host}:{_profile.Port}…";
-            AppLog.Info($"RDP Connect host={_profile.Host} port={_profile.Port} user={_profile.Username}");
-            _rdp.Connect(_profile.Host, user, password!, _profile.Port, domain);
+            AppLog.Info(
+                $"RDP Connect host={_profile.Host} port={_profile.Port} user={_profile.Username} " +
+                $"clipboard={_profile.RdpRedirectClipboard} drives={_profile.RdpRedirectDrives}");
+            _rdp.Connect(
+                _profile.Host,
+                user,
+                password!,
+                _profile.Port,
+                domain,
+                redirectClipboard: _profile.RdpRedirectClipboard,
+                redirectDrives: _profile.RdpRedirectDrives);
 
             var rdp = _rdp;
             _ = Task.Run(async () =>

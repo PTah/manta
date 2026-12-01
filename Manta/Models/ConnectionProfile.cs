@@ -20,6 +20,12 @@ public sealed class ConnectionProfile
     /// </summary>
     public string? IconId { get; set; }
 
+    /// <summary>RDP: буфер обмена (в т.ч. копирование файлов Ctrl+C/V).</summary>
+    public bool RdpRedirectClipboard { get; set; } = true;
+
+    /// <summary>RDP: локальные диски как \\tsclient\C в удалённом проводнике.</summary>
+    public bool RdpRedirectDrives { get; set; } = true;
+
     public bool HasPasswordSecret { get; set; }
     public bool HasPassphraseSecret { get; set; }
     public DateTimeOffset UpdatedAt { get; set; } = DateTimeOffset.UtcNow;
@@ -42,6 +48,8 @@ public sealed class ConnectionProfile
         PrivateKeyPath = PrivateKeyPath,
         VaultCredentialId = VaultCredentialId,
         IconId = IconId,
+        RdpRedirectClipboard = RdpRedirectClipboard,
+        RdpRedirectDrives = RdpRedirectDrives,
         HasPasswordSecret = HasPasswordSecret,
         HasPassphraseSecret = HasPassphraseSecret,
         UpdatedAt = UpdatedAt

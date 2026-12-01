@@ -64,6 +64,8 @@ public partial class ProfileEditWindow : Window
 
         SelectKind(Profile.Kind);
         AuthBox.SelectedIndex = Profile.Auth == AuthKind.PrivateKey ? 1 : 0;
+        RdpClipboardBox.IsChecked = Profile.RdpRedirectClipboard;
+        RdpDrivesBox.IsChecked = Profile.RdpRedirectDrives;
 
         _suppressVaultSelect = true;
         try
@@ -242,6 +244,8 @@ public partial class ProfileEditWindow : Window
 
         var isRdp = IsRdpSelected();
         SshAuthPanel.Visibility = isRdp ? Visibility.Collapsed : Visibility.Visible;
+        if (RdpOptionsPanel is not null)
+            RdpOptionsPanel.Visibility = isRdp ? Visibility.Visible : Visibility.Collapsed;
 
         if (isRdp)
         {
@@ -405,6 +409,9 @@ public partial class ProfileEditWindow : Window
         Profile.VaultCredentialId = VaultBox.SelectedItem is VaultCredential selected
             ? selected.Id
             : null;
+
+        Profile.RdpRedirectClipboard = RdpClipboardBox.IsChecked == true;
+        Profile.RdpRedirectDrives = RdpDrivesBox.IsChecked == true;
 
         // IconId уже в Profile.
         Profile.IconId = ProfileIconService.NormalizeIconId(Profile.IconId);

@@ -94,7 +94,14 @@ public sealed class RdpControl : AxHost
         base.Dispose(disposing);
     }
 
-    public void Connect(string server, string username, string password, int port = 3389, string? domain = null)
+    public void Connect(
+        string server,
+        string username,
+        string password,
+        int port = 3389,
+        string? domain = null,
+        bool redirectClipboard = true,
+        bool redirectDrives = true)
     {
         if (_ocx is null)
             throw new InvalidOperationException("RDP ActiveX ещё не инициализирован (дождитесь Loaded).");
@@ -116,8 +123,18 @@ public sealed class RdpControl : AxHost
         TrySet(adv, "EnableCredSspSupport", true);
         TrySet(adv, "NegotiateSecurityLayer", true);
         TrySet(adv, "AuthenticationLevel", 2); // connect even if auth fails warning
-        TrySet(adv, "RedirectClipboard", true);
-        TrySet(adv, "RedirectDrives", false);
+
+        // Файлы между ПК и сессией:
+        // - Clipboard: Ctrl+C / Ctrl+V файлов (и текст) в обе стороны.
+        // - Drives: локальные диски видны в удалённом проводнике как \\tsclient\C и т.п.
+        // Полноценный drag-and-drop «как в mstsc» на поверхность ActiveX часто недоступен —
+        // штатный путь: буфер и \\tsclient.
+        TrySet(adv, "RedirectClipboard", redirectClipboard);
+        TrySet(adv, "RedirectDrives", redirectDrives);
+        TrySet(adv, "RedirectPrinters", false);
+        TrySet(adv, "RedirectPorts", false);
+        TrySet(adv, "RedirectSmartCards", false);
+        TrySet(adv, "RedirectPOSDevices", false);
 
         TrySet(rdp, "ColorDepth", 32);
         TrySet(rdp, "DesktopWidth", Width > 0 ? Width : 1280);
