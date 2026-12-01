@@ -7,8 +7,13 @@
 param(
     [string]$Version = '',
     [string]$ConfigPath = "$HOME\CursorRules\local\kalinamall-gitea.conf",
-    [string]$RepoRoot = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path
+    [string]$RepoRoot = ''
 )
+if (-not $RepoRoot) {
+    if ($PSScriptRoot) { $RepoRoot = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path }
+    else { $RepoRoot = (Resolve-Path (Join-Path $PWD '..')).Path }
+    if (-not (Test-Path (Join-Path $RepoRoot 'Manta.sln'))) { $RepoRoot = (Resolve-Path $PWD).Path }
+}
 
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
@@ -43,7 +48,12 @@ $publish = Join-Path $dist 'publish'
 New-Item -ItemType Directory -Force -Path $publish | Out-Null
 
 Write-Host "==> publish $Version"
-dotnet publish $csproj -c Release -r win-x64 --self-contained false -o $publish
+# Без -r: framework-dependent WPF (net8.0-windows), чтобы не требовать отдельный RID restore.
+dotnet publish $csproj -c Release --self-contained false -o $publish --no-restore
+if ($LASTEXITCODE -ne 0) {
+    Write-Warning 'publish --no-restore failed, trying with restore…'
+    dotnet publish $csproj -c Release --self-contained false -o $publish
+}
 if ($LASTEXITCODE -ne 0) { throw 'dotnet publish failed' }
 
 $exe = Join-Path $publish 'Manta.exe'
