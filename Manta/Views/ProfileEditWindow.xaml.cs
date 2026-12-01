@@ -10,6 +10,8 @@ public partial class ProfileEditWindow : Window
     private readonly VaultStore _vault;
     private bool _ready;
     private bool _suppressVaultSelect;
+    private bool _suppressIconSelect;
+    private string? _pendingCustomIconId;
 
     public ConnectionProfile Profile { get; private set; }
     public string? Password { get; private set; }
@@ -34,11 +36,19 @@ public partial class ProfileEditWindow : Window
 
         _vault.Reload();
         VaultBox.ItemsSource = _vault.All.ToList();
+        IconList.ItemsSource = ProfileIconService.BuiltinsWithImages().ToList();
 
         LoadFromProfile();
         _ready = true;
         UpdateVaultHint();
+        RefreshIconUi();
         AppLog.Info($"ProfileEditWindow opened (edit={existing is not null}, vaultId={Profile.VaultCredentialId})");
+    }
+
+    private void Window_OnLoaded(object sender, RoutedEventArgs e)
+    {
+        NameBox.Focus();
+        NameBox.SelectAll();
     }
 
     private void LoadFromProfile()
@@ -80,8 +90,111 @@ public partial class ProfileEditWindow : Window
             _suppressVaultSelect = false;
         }
 
+        SelectBuiltinInList(Profile.IconId);
         UpdateSecretHint();
         UpdateVisibility();
+    }
+
+    private void SelectBuiltinInList(string? iconId)
+    {
+        _suppressIconSelect = true;
+        try
+        {
+            iconId = ProfileIconService.NormalizeIconId(iconId);
+            if (iconId is not null &&
+                iconId.StartsWith(ProfileIconService.BuiltinPrefix, StringComparison.OrdinalIgnoreCase) &&
+                IconList.ItemsSource is IEnumerable<ProfileIconInfo> items)
+            {
+                var key = iconId[ProfileIconService.BuiltinPrefix.Length..];
+                IconList.SelectedItem = items
+                    .FirstOrDefault(b => string.Equals(b.Id, key, StringComparison.OrdinalIgnoreCase));
+            }
+            else
+            {
+                IconList.SelectedItem = null;
+            }
+        }
+        finally
+        {
+            _suppressIconSelect = false;
+        }
+    }
+
+    private void RefreshIconUi()
+    {
+        var draft = Profile.Clone();
+        draft.Kind = IsRdpSelected() ? ConnectionKind.Rdp : ConnectionKind.Ssh;
+        IconPreview.Source = ProfileIconService.Resolve(draft);
+
+        var id = ProfileIconService.NormalizeIconId(Profile.IconId);
+        if (id is null)
+            IconHint.Text = "По типу подключения";
+        else if (id.StartsWith(ProfileIconService.BuiltinPrefix, StringComparison.OrdinalIgnoreCase))
+            IconHint.Text = "Встроенная: " + id[ProfileIconService.BuiltinPrefix.Length..];
+        else if (id.StartsWith(ProfileIconService.CustomPrefix, StringComparison.OrdinalIgnoreCase))
+            IconHint.Text = "Свой файл";
+        else
+            IconHint.Text = id;
+    }
+
+    private void IconList_OnSelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (!_ready || _suppressIconSelect)
+            return;
+
+        if (IconList.SelectedItem is ProfileIconInfo info)
+        {
+            // Старый custom можно удалить после сохранения — пока только сменить id.
+            Profile.IconId = ProfileIconService.BuiltinId(info.Id);
+            _pendingCustomIconId = null;
+            RefreshIconUi();
+        }
+    }
+
+    private void BrowseIcon_Click(object sender, RoutedEventArgs e)
+    {
+        var dlg = new Microsoft.Win32.OpenFileDialog
+        {
+            Title = "Иконка профиля",
+            Filter = "Изображения|*.ico;*.png;*.jpg;*.jpeg;*.bmp;*.svg|Все файлы|*.*"
+        };
+        if (dlg.ShowDialog(this) != true)
+            return;
+
+        try
+        {
+            var newId = ProfileIconService.ImportCustomIcon(dlg.FileName);
+            var previous = Profile.IconId;
+            Profile.IconId = newId;
+            _pendingCustomIconId = newId;
+
+            _suppressIconSelect = true;
+            IconList.SelectedItem = null;
+            _suppressIconSelect = false;
+
+            // Не удаляем previous сразу: пользователь может нажать Отмена.
+            if (previous is not null &&
+                previous.StartsWith(ProfileIconService.CustomPrefix, StringComparison.OrdinalIgnoreCase) &&
+                !string.Equals(previous, newId, StringComparison.OrdinalIgnoreCase))
+            {
+                // Пометим на замену при Save — храним в Tag временно через поле Profile clone only.
+            }
+
+            RefreshIconUi();
+        }
+        catch (Exception ex)
+        {
+            UiErrors.Show("Manta — иконка", "Не удалось загрузить файл.", ex, this);
+        }
+    }
+
+    private void AutoIcon_Click(object sender, RoutedEventArgs e)
+    {
+        Profile.IconId = null;
+        _suppressIconSelect = true;
+        IconList.SelectedItem = null;
+        _suppressIconSelect = false;
+        RefreshIconUi();
     }
 
     private void SelectKind(ConnectionKind kind)
@@ -106,8 +219,11 @@ public partial class ProfileEditWindow : Window
 
     private void KindBox_OnSelectionChanged(object sender, SelectionChangedEventArgs e)
     {
-        if (_ready)
-            UpdateVisibility();
+        if (!_ready)
+            return;
+        UpdateVisibility();
+        if (ProfileIconService.NormalizeIconId(Profile.IconId) is null)
+            RefreshIconUi();
     }
 
     private void AuthBox_OnSelectionChanged(object sender, SelectionChangedEventArgs e)
@@ -249,6 +365,13 @@ public partial class ProfileEditWindow : Window
 
     private void Cancel_Click(object sender, RoutedEventArgs e)
     {
+        // Убрать только что импортированный custom, если отмена.
+        if (_pendingCustomIconId is not null &&
+            string.Equals(Profile.IconId, _pendingCustomIconId, StringComparison.OrdinalIgnoreCase))
+        {
+            ProfileIconService.DeleteCustomIcon(_pendingCustomIconId);
+        }
+
         DialogResult = false;
         Close();
     }
@@ -283,6 +406,9 @@ public partial class ProfileEditWindow : Window
             ? selected.Id
             : null;
 
+        // IconId уже в Profile.
+        Profile.IconId = ProfileIconService.NormalizeIconId(Profile.IconId);
+
         if (Profile.Auth == AuthKind.PrivateKey && string.IsNullOrWhiteSpace(Profile.PrivateKeyPath))
         {
             MessageBox.Show(this, "Укажите путь к приватному ключу.", "Manta", MessageBoxButton.OK, MessageBoxImage.Warning);
@@ -314,6 +440,7 @@ public partial class ProfileEditWindow : Window
         Passphrase = string.IsNullOrEmpty(PassphraseBox.Password) ? null : PassphraseBox.Password;
         ClearPassword = ClearPasswordBox.IsChecked == true;
         ClearPassphrase = ClearPassphraseBox.IsChecked == true;
+        _pendingCustomIconId = null;
 
         DialogResult = true;
         Close();

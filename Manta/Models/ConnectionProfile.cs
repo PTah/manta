@@ -15,6 +15,11 @@ public sealed class ConnectionProfile
     /// <summary>Связь с учёткой из хранилища — пароль берётся оттуда при подключении.</summary>
     public Guid? VaultCredentialId { get; set; }
 
+    /// <summary>
+    /// Иконка: null = по типу (RDP/SSH); builtin:linux; custom:{guid}.
+    /// </summary>
+    public string? IconId { get; set; }
+
     public bool HasPasswordSecret { get; set; }
     public bool HasPassphraseSecret { get; set; }
     public DateTimeOffset UpdatedAt { get; set; } = DateTimeOffset.UtcNow;
@@ -36,6 +41,7 @@ public sealed class ConnectionProfile
         Auth = Auth,
         PrivateKeyPath = PrivateKeyPath,
         VaultCredentialId = VaultCredentialId,
+        IconId = IconId,
         HasPasswordSecret = HasPasswordSecret,
         HasPassphraseSecret = HasPassphraseSecret,
         UpdatedAt = UpdatedAt

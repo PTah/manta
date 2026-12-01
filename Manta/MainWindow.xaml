@@ -48,8 +48,10 @@
                         <HierarchicalDataTemplate DataType="{x:Type models:ProfileTreeItem}"
                                                   ItemsSource="{Binding Children}">
                             <StackPanel Orientation="Horizontal">
-                                <TextBlock Text="{Binding KindGlyph}" Margin="0,0,6,0" />
-                                <TextBlock Text="{Binding Title}" FontWeight="{Binding TitleFontWeight}" />
+                                <Image Source="{Binding Icon}" Width="16" Height="16" Margin="0,0,6,0"
+                                       Stretch="Uniform" RenderOptions.BitmapScalingMode="HighQuality" />
+                                <TextBlock Text="{Binding Title}" FontWeight="{Binding TitleFontWeight}"
+                                           VerticalAlignment="Center" />
                             </StackPanel>
                         </HierarchicalDataTemplate>
                     </TreeView.Resources>

@@ -1,6 +1,8 @@
 using System.ComponentModel;
 using System.Runtime.CompilerServices;
 using System.Windows;
+using System.Windows.Media;
+using Manta.Services;
 
 namespace Manta.Models;
 
@@ -18,8 +20,8 @@ public sealed class ProfileTreeItem : INotifyPropertyChanged
     public ConnectionProfile? Profile { get; init; }
     public List<ProfileTreeItem> Children { get; init; } = [];
 
-    public string KindGlyph =>
-        IsGroup ? "📁" : Profile?.Kind == ConnectionKind.Ssh ? "💻" : "🖥";
+    public ImageSource Icon =>
+        IsGroup ? ProfileIconService.GetFolderImage() : ProfileIconService.Resolve(Profile);
 
     public FontWeight TitleFontWeight => IsGroup ? FontWeights.SemiBold : FontWeights.Normal;
 
