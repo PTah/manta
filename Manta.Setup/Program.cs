@@ -16,6 +16,9 @@ internal static class Program
     [STAThread]
     private static int Main(string[] args)
     {
+        Application.EnableVisualStyles();
+        Application.SetCompatibleTextRenderingDefault(false);
+
         var silent = args.Any(a => string.Equals(a, "/S", StringComparison.OrdinalIgnoreCase)
                                    || string.Equals(a, "/silent", StringComparison.OrdinalIgnoreCase));
         var uninstall = args.Any(a => string.Equals(a, "/uninstall", StringComparison.OrdinalIgnoreCase));
@@ -29,13 +32,24 @@ internal static class Program
                 return 0;
             }
 
+            if (!silent)
+            {
+                var confirm = MessageBox.Show(
+                    $"Установить Manta в:\n{dir}?",
+                    "Manta Setup",
+                    MessageBoxButtons.YesNo,
+                    MessageBoxIcon.Question);
+                if (confirm != DialogResult.Yes)
+                    return 0;
+            }
+
             Install(dir, silent);
             return 0;
         }
         catch (Exception ex)
         {
             if (!silent)
-                MessageBox.Show(ex.Message, "Manta Setup", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                MessageBox.Show(ex.ToString(), "Manta Setup", MessageBoxButtons.OK, MessageBoxIcon.Error);
             return 1;
         }
     }

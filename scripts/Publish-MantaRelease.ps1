@@ -131,17 +131,25 @@ $setupPayload = Join-Path $RepoRoot 'Manta.Setup\payload.zip'
 Copy-Item $instZip $setupPayload -Force
 $setupOut = Join-Path $dist 'setup-publish'
 if (Test-Path $setupOut) { Remove-Item $setupOut -Recurse -Force }
-Write-Host '==> publish setup'
+Write-Host '==> publish setup (self-contained single-file)'
 $nugetCache = Join-Path $env:USERPROFILE '.nuget\packages'
-dotnet restore $setupProj --source $nugetCache --ignore-failed-sources | Out-Null
-dotnet publish $setupProj -c Release --self-contained false -o $setupOut --no-restore
+dotnet restore $setupProj -r win-x64 --source $nugetCache --ignore-failed-sources | Out-Null
+if ($LASTEXITCODE -ne 0) {
+    dotnet restore $setupProj -r win-x64 | Out-Null
+}
+dotnet publish $setupProj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -o $setupOut --no-restore
 if ($LASTEXITCODE -ne 0) { throw 'setup publish failed' }
 
 $setupExeSrc = Join-Path $setupOut 'Manta.Setup.exe'
+if (-not (Test-Path $setupExeSrc)) { throw "Manta.Setup.exe not found in $setupOut" }
+$setupLen = (Get-Item $setupExeSrc).Length
+if ($setupLen -lt 1MB) {
+    throw "Setup.exe слишком маленький ($setupLen байт) — похоже, не single-file. Проверьте publish."
+}
 $setupExe = Join-Path $dist "manta-$Version-windows-amd64-setup.exe"
 Copy-Item $setupExeSrc $setupExe -Force
 $setupSha = Write-Sha $setupExe "$setupExe.sha256" ([IO.Path]::GetFileName($setupExe))
-Write-Host "setup sha256=$setupSha"
+Write-Host "setup sha256=$setupSha size=$setupLen"
 Remove-Item $setupPayload -Force -ErrorAction SilentlyContinue
 
 # --- Gitea release ---

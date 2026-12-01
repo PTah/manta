@@ -8,8 +8,13 @@
     <UseWindowsForms>true</UseWindowsForms>
     <RootNamespace>Manta.Setup</RootNamespace>
     <AssemblyName>Manta.Setup</AssemblyName>
-    <Version>0.8.1</Version>
+    <Version>0.8.2</Version>
     <ApplicationTitle>Manta Setup</ApplicationTitle>
+    <RuntimeIdentifier>win-x64</RuntimeIdentifier>
+    <PublishSingleFile>true</PublishSingleFile>
+    <SelfContained>true</SelfContained>
+    <IncludeNativeLibrariesForSelfExtract>true</IncludeNativeLibrariesForSelfExtract>
+    <EnableCompressionInSingleFile>true</EnableCompressionInSingleFile>
   </PropertyGroup>
 
   <ItemGroup>
