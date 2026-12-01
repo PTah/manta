@@ -107,7 +107,10 @@ public partial class MainWindow : Window
 
     private void Settings_Click(object sender, RoutedEventArgs e)
     {
-        var dlg = new SettingsWindow(_settings, _vault) { Owner = this };
+        var dlg = new SettingsWindow(_settings, _vault, _profiles, _knownHosts, RefreshProfiles)
+        {
+            Owner = this
+        };
         dlg.ShowDialog();
     }
 

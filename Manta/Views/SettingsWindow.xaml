@@ -2,48 +2,78 @@
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         Title="Настройки"
-        Height="520" Width="560"
+        Height="640" Width="580"
         WindowStartupLocation="CenterOwner"
-        ResizeMode="NoResize"
+        ResizeMode="CanResize"
+        MinHeight="520" MinWidth="520"
         Icon="pack://application:,,,/Assets/app.ico">
     <Grid Margin="16">
         <Grid.RowDefinitions>
-            <RowDefinition Height="Auto" />
             <RowDefinition Height="*" />
             <RowDefinition Height="Auto" />
         </Grid.RowDefinitions>
 
-        <GroupBox Header="Внешний вид" Padding="10" Margin="0,0,0,12">
-            <DockPanel>
-                <TextBlock Text="Цветовая схема" VerticalAlignment="Center" Margin="0,0,12,0" />
-                <ComboBox x:Name="ThemeBox" Width="180" SelectionChanged="ThemeBox_OnSelectionChanged">
-                    <ComboBoxItem Content="Тёмная" Tag="Dark" />
-                    <ComboBoxItem Content="Светлая" Tag="Light" />
-                </ComboBox>
-            </DockPanel>
-        </GroupBox>
+        <ScrollViewer VerticalScrollBarVisibility="Auto">
+            <StackPanel>
+                <GroupBox Header="Внешний вид" Padding="10" Margin="0,0,0,12">
+                    <DockPanel>
+                        <TextBlock Text="Цветовая схема" VerticalAlignment="Center" Margin="0,0,12,0" />
+                        <ComboBox x:Name="ThemeBox" Width="180" SelectionChanged="ThemeBox_OnSelectionChanged">
+                            <ComboBoxItem Content="Тёмная" Tag="Dark" />
+                            <ComboBoxItem Content="Светлая" Tag="Light" />
+                        </ComboBox>
+                    </DockPanel>
+                </GroupBox>
 
-        <GroupBox Grid.Row="1" Header="Хранилище логинов и паролей (DPAPI)" Padding="10">
-            <DockPanel>
-                <TextBlock DockPanel.Dock="Top"
-                           TextWrapping="Wrap"
-                           Margin="0,0,0,8"
-                           Foreground="{DynamicResource App.FgMuted}"
-                           Text="Общие учётки: логин в vault.json, пароль через DPAPI. Можно подставлять в форму нового хоста." />
+                <GroupBox Header="Локальный OpenSSH (~/.ssh)" Padding="10" Margin="0,0,0,12">
+                    <StackPanel>
+                        <TextBlock TextWrapping="Wrap"
+                                   Margin="0,0,0,8"
+                                   Foreground="{DynamicResource App.FgMuted}"
+                                   Text="Импорт Host из config в профили SSH и ключей хостов из known_hosts в хранилище Manta." />
 
-                <StackPanel DockPanel.Dock="Bottom" Orientation="Horizontal" Margin="0,8,0,0">
-                    <Button Content="Добавить" Width="90" Margin="0,0,6,0" Click="AddVault_Click" />
-                    <Button Content="Изменить" Width="90" Margin="0,0,6,0" Click="EditVault_Click" />
-                    <Button Content="Удалить" Width="90" Click="DeleteVault_Click" />
-                </StackPanel>
+                        <TextBlock Text="Каталог .ssh" Margin="0,0,0,4" />
+                        <DockPanel Margin="0,0,0,8">
+                            <Button DockPanel.Dock="Right" Content="…" Width="32" Margin="6,0,0,0" Click="BrowseSshDir_Click" />
+                            <TextBox x:Name="SshDirBox" />
+                        </DockPanel>
 
-                <ListBox x:Name="VaultList"
-                         DisplayMemberPath="DisplayTitle"
-                         MouseDoubleClick="VaultList_OnMouseDoubleClick" />
-            </DockPanel>
-        </GroupBox>
+                        <CheckBox x:Name="ImportConfigBox" Content="Импортировать Host из config" IsChecked="True" Margin="0,0,0,4" />
+                        <CheckBox x:Name="ImportKnownHostsBox" Content="Импортировать known_hosts" IsChecked="True" Margin="0,0,0,8" />
 
-        <StackPanel Grid.Row="2" Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,12,0,0">
+                        <StackPanel Orientation="Horizontal">
+                            <Button Content="Импортировать" Width="130" Margin="0,0,8,0" Click="ImportSsh_Click" />
+                            <TextBlock x:Name="SshImportStatus"
+                                       VerticalAlignment="Center"
+                                       Foreground="{DynamicResource App.FgDim}"
+                                       TextWrapping="Wrap" />
+                        </StackPanel>
+                    </StackPanel>
+                </GroupBox>
+
+                <GroupBox Header="Хранилище логинов и паролей (DPAPI)" Padding="10">
+                    <DockPanel MinHeight="180">
+                        <TextBlock DockPanel.Dock="Top"
+                                   TextWrapping="Wrap"
+                                   Margin="0,0,0,8"
+                                   Foreground="{DynamicResource App.FgMuted}"
+                                   Text="Общие учётки: логин в vault.json, пароль через DPAPI. Можно подставлять в форму нового хоста." />
+
+                        <StackPanel DockPanel.Dock="Bottom" Orientation="Horizontal" Margin="0,8,0,0">
+                            <Button Content="Добавить" Width="90" Margin="0,0,6,0" Click="AddVault_Click" />
+                            <Button Content="Изменить" Width="90" Margin="0,0,6,0" Click="EditVault_Click" />
+                            <Button Content="Удалить" Width="90" Click="DeleteVault_Click" />
+                        </StackPanel>
+
+                        <ListBox x:Name="VaultList"
+                                 DisplayMemberPath="DisplayTitle"
+                                 MouseDoubleClick="VaultList_OnMouseDoubleClick" />
+                    </DockPanel>
+                </GroupBox>
+            </StackPanel>
+        </ScrollViewer>
+
+        <StackPanel Grid.Row="1" Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,12,0,0">
             <Button Content="Закрыть" Width="100" IsDefault="True" IsCancel="True" Click="Close_Click" />
         </StackPanel>
     </Grid>

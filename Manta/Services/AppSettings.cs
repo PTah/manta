@@ -10,6 +10,9 @@ public sealed class AppSettings
     /// <summary>Dark | Light</summary>
     public string Theme { get; set; } = ThemeService.Dark;
 
+    /// <summary>Каталог OpenSSH (по умолчанию %USERPROFILE%\.ssh).</summary>
+    public string SshDirectory { get; set; } = string.Empty;
+
     public static AppSettings Load()
     {
         AppPaths.EnsureCreated();
