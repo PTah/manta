@@ -23,7 +23,7 @@
             <PasswordBox x:Name="PasswordBox" Margin="0,0,0,6" />
             <CheckBox x:Name="ClearPasswordBox" Content="Удалить сохранённый пароль" Margin="0,0,0,10" />
 
-            <TextBlock Text="Пароль хранится через DPAPI (CurrentUser), не в vault.json."
+            <TextBlock Text="Название, логин и пароль — DPAPI (CurrentUser). В vault.json только Id."
                        TextWrapping="Wrap"
                        Foreground="{DynamicResource App.FgDim}"
                        FontSize="12" />

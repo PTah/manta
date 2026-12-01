@@ -57,7 +57,7 @@
                                    TextWrapping="Wrap"
                                    Margin="0,0,0,8"
                                    Foreground="{DynamicResource App.FgMuted}"
-                                   Text="Общие учётки: логин в vault.json, пароль через DPAPI. Можно подставлять в форму нового хоста." />
+                                   Text="В vault.json только Id. Название, логин и пароль — DPAPI (CurrentUser). Подстановка в форму хоста." />
 
                         <StackPanel DockPanel.Dock="Bottom" Orientation="Horizontal" Margin="0,8,0,0">
                             <Button Content="Добавить" Width="90" Margin="0,0,6,0" Click="AddVault_Click" />

@@ -1,14 +1,23 @@
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
+using System.Text.Json.Serialization;
 using Manta.Models;
 
 namespace Manta.Services;
 
-/// <summary>Общее хранилище логинов: метаданные в vault.json, пароли через DPAPI.</summary>
+/// <summary>
+/// Хранилище учёток: в vault.json только Id/UpdatedAt.
+/// Title, Username и Password — отдельные DPAPI-файлы (CurrentUser).
+/// </summary>
 public sealed class VaultStore
 {
-    private static readonly JsonSerializerOptions JsonOpts = new() { WriteIndented = true };
+    private static readonly JsonSerializerOptions JsonOpts = new()
+    {
+        WriteIndented = true,
+        DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull
+    };
+
     private List<VaultCredential> _items = new();
 
     public IReadOnlyList<VaultCredential> All => _items;
@@ -18,6 +27,8 @@ public sealed class VaultStore
     public void Reload()
     {
         AppPaths.EnsureCreated();
+        Directory.CreateDirectory(AppPaths.VaultSecretsDir);
+
         if (!File.Exists(AppPaths.VaultFile))
         {
             _items = new List<VaultCredential>();
@@ -27,9 +38,42 @@ public sealed class VaultStore
         try
         {
             var json = File.ReadAllText(AppPaths.VaultFile);
-            _items = JsonSerializer.Deserialize<List<VaultCredential>>(json) ?? new List<VaultCredential>();
-            foreach (var item in _items)
+            var rows = JsonSerializer.Deserialize<List<VaultIndexRow>>(json, JsonOpts) ?? [];
+            _items = new List<VaultCredential>();
+            var migrated = false;
+
+            foreach (var row in rows)
+            {
+                if (row.Id == Guid.Empty)
+                    continue;
+
+                var item = new VaultCredential
+                {
+                    Id = row.Id,
+                    UpdatedAt = row.UpdatedAt == default ? DateTimeOffset.UtcNow : row.UpdatedAt
+                };
+
+                // Миграция со старого plaintext vault.json
+                if (!string.IsNullOrWhiteSpace(row.Title) || !string.IsNullOrWhiteSpace(row.Username))
+                {
+                    item.Title = row.Title ?? string.Empty;
+                    item.Username = row.Username ?? string.Empty;
+                    WriteMeta(item.Id, item.Title, item.Username);
+                    migrated = true;
+                }
+                else
+                {
+                    var meta = ReadMeta(item.Id);
+                    item.Title = meta?.Title ?? string.Empty;
+                    item.Username = meta?.Username ?? string.Empty;
+                }
+
                 item.HasPassword = File.Exists(PasswordPath(item.Id));
+                _items.Add(item);
+            }
+
+            if (migrated)
+                PersistIndex();
         }
         catch
         {
@@ -54,53 +98,76 @@ public sealed class VaultStore
         }
 
         existing.UpdatedAt = DateTimeOffset.UtcNow;
+        WriteMeta(existing.Id, existing.Title, existing.Username);
 
         if (clearPassword)
-            DeletePassword(existing.Id);
+            DeleteFile(PasswordPath(existing.Id));
         else if (!string.IsNullOrEmpty(password))
-            WritePassword(existing.Id, password);
+            WriteProtected(PasswordPath(existing.Id), password);
 
         existing.HasPassword = File.Exists(PasswordPath(existing.Id));
-        PersistMeta();
+        PersistIndex();
         return existing.Clone();
     }
 
     public void Delete(Guid id)
     {
         _items.RemoveAll(x => x.Id == id);
-        DeletePassword(id);
-        PersistMeta();
+        DeleteFile(PasswordPath(id));
+        DeleteFile(MetaPath(id));
+        PersistIndex();
     }
 
-    public string? GetPassword(Guid id) => ReadPassword(id);
+    public string? GetPassword(Guid id) => ReadProtected(PasswordPath(id));
 
-    private void PersistMeta()
+    private void PersistIndex()
     {
         AppPaths.EnsureCreated();
-        var meta = _items.Select(x => new VaultCredential
+        var index = _items.Select(x => new VaultIndexRow
         {
             Id = x.Id,
-            Title = x.Title,
-            Username = x.Username,
             UpdatedAt = x.UpdatedAt
         }).ToList();
-        File.WriteAllText(AppPaths.VaultFile, JsonSerializer.Serialize(meta, JsonOpts));
+        File.WriteAllText(AppPaths.VaultFile, JsonSerializer.Serialize(index, JsonOpts));
     }
 
     private static string PasswordPath(Guid id) =>
         Path.Combine(AppPaths.VaultSecretsDir, $"{id:N}.password.bin");
 
-    private static void WritePassword(Guid id, string password)
+    private static string MetaPath(Guid id) =>
+        Path.Combine(AppPaths.VaultSecretsDir, $"{id:N}.meta.bin");
+
+    private static void WriteMeta(Guid id, string title, string username)
     {
-        Directory.CreateDirectory(AppPaths.VaultSecretsDir);
-        var bytes = Encoding.UTF8.GetBytes(password);
-        var protectedBytes = ProtectedData.Protect(bytes, optionalEntropy: null, DataProtectionScope.CurrentUser);
-        File.WriteAllBytes(PasswordPath(id), protectedBytes);
+        var payload = JsonSerializer.Serialize(new VaultMeta(title, username));
+        WriteProtected(MetaPath(id), payload);
     }
 
-    private static string? ReadPassword(Guid id)
+    private static VaultMeta? ReadMeta(Guid id)
     {
-        var path = PasswordPath(id);
+        var text = ReadProtected(MetaPath(id));
+        if (string.IsNullOrWhiteSpace(text))
+            return null;
+        try
+        {
+            return JsonSerializer.Deserialize<VaultMeta>(text);
+        }
+        catch
+        {
+            return null;
+        }
+    }
+
+    private static void WriteProtected(string path, string plaintext)
+    {
+        Directory.CreateDirectory(AppPaths.VaultSecretsDir);
+        var bytes = Encoding.UTF8.GetBytes(plaintext);
+        var protectedBytes = ProtectedData.Protect(bytes, optionalEntropy: null, DataProtectionScope.CurrentUser);
+        File.WriteAllBytes(path, protectedBytes);
+    }
+
+    private static string? ReadProtected(string path)
+    {
         if (!File.Exists(path))
             return null;
         var protectedBytes = File.ReadAllBytes(path);
@@ -110,10 +177,21 @@ public sealed class VaultStore
         return Encoding.UTF8.GetString(bytes);
     }
 
-    private static void DeletePassword(Guid id)
+    private static void DeleteFile(string path)
     {
-        var path = PasswordPath(id);
         if (File.Exists(path))
             File.Delete(path);
     }
+
+    private sealed class VaultIndexRow
+    {
+        public Guid Id { get; set; }
+        public DateTimeOffset UpdatedAt { get; set; }
+
+        // Старые поля — только для миграции, в новый JSON не пишем.
+        public string? Title { get; set; }
+        public string? Username { get; set; }
+    }
+
+    private sealed record VaultMeta(string Title, string Username);
 }

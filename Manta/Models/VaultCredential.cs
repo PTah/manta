@@ -1,6 +1,6 @@
 namespace Manta.Models;
 
-/// <summary>Учётка в общем хранилище (логин в JSON, пароль — DPAPI).</summary>
+/// <summary>Учётка в хранилище. В vault.json только Id; title/username/password — DPAPI.</summary>
 public sealed class VaultCredential
 {
     public Guid Id { get; set; } = Guid.NewGuid();
@@ -9,8 +9,19 @@ public sealed class VaultCredential
     public bool HasPassword { get; set; }
     public DateTimeOffset UpdatedAt { get; set; } = DateTimeOffset.UtcNow;
 
-    public string DisplayTitle =>
-        string.IsNullOrWhiteSpace(Title) ? Username : $"{Title} ({Username})";
+    public string DisplayTitle
+    {
+        get
+        {
+            if (!string.IsNullOrWhiteSpace(Title) && !string.IsNullOrWhiteSpace(Username))
+                return $"{Title} ({Username})";
+            if (!string.IsNullOrWhiteSpace(Title))
+                return Title;
+            if (!string.IsNullOrWhiteSpace(Username))
+                return Username;
+            return Id.ToString("N")[..8];
+        }
+    }
 
     public VaultCredential Clone() => new()
     {
