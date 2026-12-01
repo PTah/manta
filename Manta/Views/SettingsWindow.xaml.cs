@@ -14,6 +14,7 @@ public partial class SettingsWindow : Window
     private readonly ProfileRepository _profiles;
     private readonly KnownHostsStore _knownHosts;
     private readonly Action? _onProfilesChanged;
+    private bool _ready;
 
     public SettingsWindow(
         AppSettings settings,
@@ -29,32 +30,166 @@ public partial class SettingsWindow : Window
         _knownHosts = knownHosts;
         _onProfilesChanged = onProfilesChanged;
 
-        ThemeBox.SelectedIndex = string.Equals(_settings.Theme, ThemeService.Light, StringComparison.OrdinalIgnoreCase)
-            ? 1
-            : 0;
+        SelectMode(_settings.ThemeMode);
+        RefreshCustomThemes();
+        SelectCustomTheme(_settings.CustomThemeId);
+        UpdateCustomPanelVisibility();
 
         SshDirBox.Text = string.IsNullOrWhiteSpace(_settings.SshDirectory)
             ? SshDotSshReader.DefaultDirectory
             : _settings.SshDirectory;
 
         RefreshVault();
+        _ready = true;
     }
 
-    private void RefreshVault()
+    private void SelectMode(string mode)
     {
-        _vault.Reload();
-        VaultList.ItemsSource = null;
-        VaultList.ItemsSource = _vault.All.ToList();
+        mode = ThemeService.NormalizeMode(mode, null);
+        foreach (ComboBoxItem item in ThemeModeBox.Items)
+        {
+            if (item.Tag is string tag && tag.Equals(mode, StringComparison.OrdinalIgnoreCase))
+            {
+                ThemeModeBox.SelectedItem = item;
+                return;
+            }
+        }
+        ThemeModeBox.SelectedIndex = 0;
     }
 
-    private void ThemeBox_OnSelectionChanged(object sender, SelectionChangedEventArgs e)
+    private string SelectedMode()
     {
-        if (ThemeBox.SelectedItem is not ComboBoxItem { Tag: string tag })
+        if (ThemeModeBox.SelectedItem is ComboBoxItem { Tag: string tag })
+            return ThemeService.NormalizeMode(tag, null);
+        return ThemeService.ModeSystem;
+    }
+
+    private void RefreshCustomThemes()
+    {
+        var list = ThemeCatalog.ListCustom().ToList();
+        CustomThemeBox.ItemsSource = null;
+        CustomThemeBox.ItemsSource = list;
+    }
+
+    private void SelectCustomTheme(string? id)
+    {
+        if (CustomThemeBox.ItemsSource is not IEnumerable<ThemeDefinition> items)
+            return;
+        var match = items.FirstOrDefault(t => string.Equals(t.Id, id, StringComparison.OrdinalIgnoreCase));
+        CustomThemeBox.SelectedItem = match ?? items.FirstOrDefault();
+    }
+
+    private void UpdateCustomPanelVisibility()
+    {
+        CustomThemePanel.Visibility = SelectedMode() == ThemeService.ModeCustom
+            ? Visibility.Visible
+            : Visibility.Collapsed;
+    }
+
+    private void ApplyThemeSelection()
+    {
+        if (!_ready)
             return;
 
-        _settings.Theme = tag;
+        _settings.ThemeMode = SelectedMode();
+        if (CustomThemeBox.SelectedItem is ThemeDefinition t)
+            _settings.CustomThemeId = t.Id;
         _settings.Save();
-        ThemeService.Apply(tag);
+        ThemeService.ApplyFromSettings(_settings);
+        UpdateCustomPanelVisibility();
+    }
+
+    private void ThemeModeBox_OnSelectionChanged(object sender, SelectionChangedEventArgs e) => ApplyThemeSelection();
+
+    private void CustomThemeBox_OnSelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (SelectedMode() == ThemeService.ModeCustom)
+            ApplyThemeSelection();
+    }
+
+    private void CreateTheme_Click(object sender, RoutedEventArgs e)
+    {
+        var baseTheme = SelectedMode() switch
+        {
+            ThemeService.ModeNight => ThemeDefinition.CreateNight(),
+            ThemeService.ModeCustom when CustomThemeBox.SelectedItem is ThemeDefinition cur => cur,
+            _ => ThemeService.IsSystemLight() || SelectedMode() == ThemeService.ModeLight
+                ? ThemeDefinition.CreateLight()
+                : ThemeDefinition.CreateNight()
+        };
+
+        var dlg = new ThemeEditorWindow(baseTheme) { Owner = this };
+        if (dlg.ShowDialog() != true || dlg.Result is null)
+        {
+            ThemeService.ApplyFromSettings(_settings);
+            return;
+        }
+
+        ThemeCatalog.SaveCustom(dlg.Result);
+        _settings.ThemeMode = ThemeService.ModeCustom;
+        _settings.CustomThemeId = dlg.Result.Id;
+        _settings.Save();
+        RefreshCustomThemes();
+        SelectMode(ThemeService.ModeCustom);
+        SelectCustomTheme(dlg.Result.Id);
+        ThemeService.ApplyFromSettings(_settings);
+        UpdateCustomPanelVisibility();
+    }
+
+    private void EditTheme_Click(object sender, RoutedEventArgs e)
+    {
+        ThemeDefinition source;
+        if (SelectedMode() == ThemeService.ModeCustom && CustomThemeBox.SelectedItem is ThemeDefinition custom)
+            source = custom;
+        else if (SelectedMode() == ThemeService.ModeNight)
+            source = ThemeDefinition.CreateNight();
+        else
+            source = ThemeDefinition.CreateLight();
+
+        var dlg = new ThemeEditorWindow(source) { Owner = this };
+        if (dlg.ShowDialog() != true || dlg.Result is null)
+        {
+            ThemeService.ApplyFromSettings(_settings);
+            return;
+        }
+
+        ThemeCatalog.SaveCustom(dlg.Result);
+        _settings.ThemeMode = ThemeService.ModeCustom;
+        _settings.CustomThemeId = dlg.Result.Id;
+        _settings.Save();
+        RefreshCustomThemes();
+        SelectMode(ThemeService.ModeCustom);
+        SelectCustomTheme(dlg.Result.Id);
+        ThemeService.ApplyFromSettings(_settings);
+        UpdateCustomPanelVisibility();
+    }
+
+    private void DeleteTheme_Click(object sender, RoutedEventArgs e)
+    {
+        if (CustomThemeBox.SelectedItem is not ThemeDefinition t)
+        {
+            MessageBox.Show(this, "Выберите свою тему для удаления.", "Manta",
+                MessageBoxButton.OK, MessageBoxImage.Information);
+            return;
+        }
+
+        var ask = MessageBox.Show(this, $"Удалить тему «{t.Name}»?", "Manta",
+            MessageBoxButton.YesNo, MessageBoxImage.Question);
+        if (ask != MessageBoxResult.Yes)
+            return;
+
+        ThemeCatalog.DeleteCustom(t.Id);
+        if (string.Equals(_settings.CustomThemeId, t.Id, StringComparison.OrdinalIgnoreCase))
+        {
+            _settings.CustomThemeId = null;
+            _settings.ThemeMode = ThemeService.ModeSystem;
+            _settings.Save();
+            SelectMode(ThemeService.ModeSystem);
+        }
+
+        RefreshCustomThemes();
+        ThemeService.ApplyFromSettings(_settings);
+        UpdateCustomPanelVisibility();
     }
 
     private void BrowseSshDir_Click(object sender, RoutedEventArgs e)
@@ -101,20 +236,24 @@ public partial class SettingsWindow : Window
                 $"Импорт из:\n{result.SshDirectory}\n\n" +
                 $"Host в config: {result.ConfigHostsFound}\n" +
                 $"Профилей добавлено: {result.ProfilesAdded}\n" +
-                $"Пропущено (уже есть / pattern): {result.ProfilesSkipped}\n" +
+                $"Пропущено: {result.ProfilesSkipped}\n" +
                 $"Записей known_hosts: {result.KnownHostsImported}",
                 "Manta — импорт .ssh",
                 MessageBoxButton.OK,
                 MessageBoxImage.Information);
-
-            AppLog.Info(
-                $"SSH import dir={result.SshDirectory} added={result.ProfilesAdded} skipped={result.ProfilesSkipped} kh={result.KnownHostsImported}");
         }
         catch (Exception ex)
         {
             AppLog.Error("SSH import failed", ex);
             MessageBox.Show(this, ex.Message, "Manta", MessageBoxButton.OK, MessageBoxImage.Error);
         }
+    }
+
+    private void RefreshVault()
+    {
+        _vault.Reload();
+        VaultList.ItemsSource = null;
+        VaultList.ItemsSource = _vault.All.ToList();
     }
 
     private void AddVault_Click(object sender, RoutedEventArgs e) => EditVault(null);
@@ -162,6 +301,9 @@ public partial class SettingsWindow : Window
     private void Close_Click(object sender, RoutedEventArgs e)
     {
         _settings.SshDirectory = SshDirBox.Text.Trim();
+        _settings.ThemeMode = SelectedMode();
+        if (CustomThemeBox.SelectedItem is ThemeDefinition t)
+            _settings.CustomThemeId = t.Id;
         _settings.Save();
         Close();
     }

@@ -21,7 +21,7 @@ public partial class App : System.Windows.Application
         };
 
         var settings = AppSettings.Load();
-        ThemeService.Apply(settings.Theme);
+        ThemeService.ApplyFromSettings(settings);
 
         var window = new MainWindow(settings);
         MainWindow = window;
