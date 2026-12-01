@@ -7,10 +7,13 @@ namespace Manta.Infrastructure.Rdp;
 
 /// <summary>
 /// RDP через системный ActiveX (mstscax) без COMReference в csproj —
-/// late binding, CLSID берётся из зарегистрированных ProgID.
+/// late binding. CLSID выбирается через CoCreateInstance (новые версии вроде .13
+/// могут быть в реестре, но возвращать CLASS_E_CLASSNOTAVAILABLE).
 /// </summary>
 public sealed class RdpControl : AxHost
 {
+    private static readonly Guid IidIUnknown = new("00000000-0000-0000-C000-000000000046");
+
     private object? _ocx;
     private System.Windows.Forms.Timer? _pollTimer;
     private short _lastConnected = -1;
@@ -22,47 +25,49 @@ public sealed class RdpControl : AxHost
     {
     }
 
-    /// <summary>
-    /// Находит зарегистрированный CLSID mstscax (новые версии первыми).
-    /// Раньше в коде была опечатка GUID (…cdcd вместо …FBCD) → REGDB_E_CLASSNOTREG.
-    /// </summary>
+    /// <summary>CLSID, который реально создаётся CoCreateInstance.</summary>
     public static string? ResolveClsid()
     {
         string[] progIds =
         [
-            "MsTscAx.MsTscAx.13",
+            // Сначала рабочие «классические» версии, потом новые (часть новых — CLASSNOTAVAILABLE).
             "MsTscAx.MsTscAx.12",
             "MsTscAx.MsTscAx.11",
             "MsTscAx.MsTscAx.10",
-            "MsTscAx.MsTscAx.9",
-            "MsRDP.MsRDP.12",
             "MsRDP.MsRDP.11",
             "MsRDP.MsRDP.10",
+            "MsTscAx.MsTscAx.9",
             "MsRDP.MsRDP.9",
-            "MsTscAx.MsTscAx"
+            "MsRDP.MsRDP.8",
+            "MsRDP.MsRDP.7",
+            "MsTscAx.MsTscAx.8",
+            "MsTscAx.MsTscAx",
+            // Новые — только если CoCreate проходит.
+            "MsTscAx.MsTscAx.13",
+            "MsRDP.MsRDP.12"
         ];
 
         foreach (var progId in progIds)
         {
+            Guid? guid = null;
             try
             {
                 var t = Type.GetTypeFromProgID(progId, throwOnError: false);
-                if (t is not null && t.GUID != Guid.Empty && IsClsidRegistered(t.GUID))
-                    return t.GUID.ToString("D");
+                if (t is not null && t.GUID != Guid.Empty)
+                    guid = t.GUID;
             }
-            catch
-            {
-                /* try next */
-            }
+            catch { /* ignore */ }
 
-            var fromReg = ReadClsidFromProgId(progId);
-            if (fromReg is not null && IsClsidRegistered(fromReg.Value))
-                return fromReg.Value.ToString("D");
+            guid ??= ReadClsidFromProgId(progId);
+            if (guid is null)
+                continue;
+
+            if (CanCoCreate(guid.Value))
+                return guid.Value.ToString("D");
         }
 
-        // Известный корректный CLSID MsTscAx.MsTscAx.10
-        var fallback = Guid.Parse("8B918B82-7985-4C24-89DF-C33AD2BBFBCD");
-        return IsClsidRegistered(fallback) ? fallback.ToString("D") : null;
+        var fallback = Guid.Parse("8B918B82-7985-4C24-89DF-C33AD2BBFBCD"); // MsTscAx.10
+        return CanCoCreate(fallback) ? fallback.ToString("D") : null;
     }
 
     public static bool IsAvailable() => ResolveClsid() is not null;
@@ -122,7 +127,7 @@ public sealed class RdpControl : AxHost
         }
         catch
         {
-            // Старые серверы / клиенты могут не поддерживать.
+            /* optional */
         }
     }
 
@@ -167,7 +172,7 @@ public sealed class RdpControl : AxHost
         }
         catch
         {
-            /* optional property */
+            /* optional */
         }
     }
 
@@ -237,27 +242,43 @@ public sealed class RdpControl : AxHost
         }
     }
 
-    private static bool IsClsidRegistered(Guid clsid)
+    /// <summary>Проверка, что ClassFactory реально отдаёт экземпляр (не только запись в реестре).</summary>
+    private static bool CanCoCreate(Guid clsid)
     {
-        try
+        var hr = CoCreateInstance(ref clsid, IntPtr.Zero, 1 /*CLSCTX_INPROC_SERVER*/, ref IidIUnknown, out var punk);
+        if (hr == 0 && punk != IntPtr.Zero)
         {
-            using var key = Registry.ClassesRoot.OpenSubKey($@"CLSID\{{{clsid:D}}}\InprocServer32");
-            return key is not null;
+            Marshal.Release(punk);
+            return true;
         }
-        catch
-        {
-            return false;
-        }
+
+        return false;
     }
+
+    [DllImport("ole32.dll")]
+    private static extern int CoCreateInstance(
+        ref Guid rclsid,
+        IntPtr pUnkOuter,
+        uint dwClsContext,
+        ref Guid riid,
+        out IntPtr ppv);
 
     public static string FormatInitError(Exception ex)
     {
-        if (ex is COMException { ErrorCode: unchecked((int)0x80040154) } ||
-            ex.HResult == unchecked((int)0x80040154))
+        var hr = ex.HResult;
+        if (ex is COMException com)
+            hr = com.ErrorCode;
+
+        if (hr == unchecked((int)0x80040154))
         {
-            return "Компонент RDP (mstscax) не зарегистрирован в системе. " +
-                   "Установите «Клиент удалённого рабочего стола» / Remote Desktop Connection, " +
-                   "либо выполните: regsvr32 %SystemRoot%\\System32\\mstscax.dll";
+            return "Компонент RDP (mstscax) не зарегистрирован. " +
+                   "Установите клиент удалённого рабочего стола или: regsvr32 %SystemRoot%\\System32\\mstscax.dll";
+        }
+
+        if (hr == unchecked((int)0x80040111))
+        {
+            return "Компонент RDP зарегистрирован, но эту версию ActiveX нельзя создать (CLASSNOTAVAILABLE). " +
+                   "Manta попробует другую версию; если видите это снова — обновите Remote Desktop.";
         }
 
         return ex.Message;

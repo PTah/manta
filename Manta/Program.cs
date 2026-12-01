@@ -24,6 +24,14 @@ public static class Program
             AppPaths.EnsureCreated();
             AppLog.Init();
 
+            // WinForms/AxHost иначе показывает свой ThreadException-диалог (.NET) поверх WPF.
+            System.Windows.Forms.Application.SetUnhandledExceptionMode(
+                System.Windows.Forms.UnhandledExceptionMode.CatchException);
+            System.Windows.Forms.Application.ThreadException += (_, e) =>
+            {
+                AppLog.Error("WinForms.ThreadException", e.Exception);
+            };
+
             var app = new App();
             app.InitializeComponent();
             app.Run();

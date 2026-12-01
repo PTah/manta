@@ -63,7 +63,17 @@ public partial class RdpSessionView : UserControl, IDisposable
                     : $"Отключено ({code}): {reason}";
             });
 
-            RdpHost.Child = rdp;
+            // CreateHandle/CoCreate произойдёт при присвоении Child — ловим сразу.
+            try
+            {
+                RdpHost.Child = rdp;
+            }
+            catch (Exception createEx)
+            {
+                try { rdp.Dispose(); } catch { /* ignore */ }
+                throw new InvalidOperationException(RdpControl.FormatInitError(createEx), createEx);
+            }
+
             _rdp = rdp;
             return true;
         }
