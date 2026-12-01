@@ -33,3 +33,6 @@ Desktop.ini
 ## Publish
 publish/
 out/
+dist/
+Manta/bin/
+Manta/obj/

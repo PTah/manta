@@ -1,11 +1,14 @@
 using System.Windows;
 using System.Windows.Controls;
 using Manta.Models;
+using Manta.Services;
 
 namespace Manta.Views;
 
 public partial class ProfileEditWindow : Window
 {
+    private bool _ready;
+
     public ConnectionProfile Profile { get; private set; }
     public string? Password { get; private set; }
     public string? Passphrase { get; private set; }
@@ -16,7 +19,9 @@ public partial class ProfileEditWindow : Window
     {
         InitializeComponent();
         Profile = existing?.Clone() ?? new ConnectionProfile();
+        _ready = true;
         LoadFromProfile();
+        AppLog.Info($"ProfileEditWindow opened (edit={existing is not null})");
     }
 
     private void LoadFromProfile()
@@ -24,7 +29,7 @@ public partial class ProfileEditWindow : Window
         NameBox.Text = Profile.Name;
         CategoryBox.Text = Profile.Category ?? string.Empty;
         HostBox.Text = Profile.Host;
-        PortBox.Text = Profile.Port.ToString();
+        PortBox.Text = Profile.Port > 0 ? Profile.Port.ToString() : (Profile.Kind == ConnectionKind.Rdp ? "3389" : "22");
         UserBox.Text = Profile.Username;
         KeyPathBox.Text = Profile.PrivateKeyPath ?? string.Empty;
 
@@ -38,13 +43,25 @@ public partial class ProfileEditWindow : Window
         UpdateVisibility();
     }
 
-    private void KindBox_OnSelectionChanged(object sender, SelectionChangedEventArgs e) => UpdateVisibility();
+    private void KindBox_OnSelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (_ready)
+            UpdateVisibility();
+    }
 
-    private void AuthBox_OnSelectionChanged(object sender, SelectionChangedEventArgs e) => UpdateVisibility();
+    private void AuthBox_OnSelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (_ready)
+            UpdateVisibility();
+    }
 
     private void UpdateVisibility()
     {
-        if (KindBox is null || AuthBox is null)
+        // SelectionChanged может сработать во время InitializeComponent — до готовности полей.
+        if (!_ready || KindBox is null || AuthBox is null || SshAuthPanel is null || PortBox is null)
+            return;
+        if (KeyPathLabel is null || KeyPathPanel is null || PassphraseLabel is null ||
+            PassphraseBox is null || ClearPassphraseBox is null)
             return;
 
         var isRdp = KindBox.SelectedIndex == 1;

@@ -3,6 +3,7 @@ using System.Windows.Controls;
 using System.Windows.Input;
 using Manta.Models;
 using Manta.Services;
+using Manta.Services.Update;
 using Manta.Views;
 using Manta.Views.Sessions;
 
@@ -104,17 +105,62 @@ public partial class MainWindow : Window
 
     private void EditAndSave(ConnectionProfile? existing)
     {
-        var dlg = new ProfileEditWindow(existing) { Owner = this };
-        if (dlg.ShowDialog() != true)
-            return;
-
         try
         {
+            AppLog.Info(existing is null ? "Add profile clicked" : $"Edit profile {existing.Id}");
+            var dlg = new ProfileEditWindow(existing) { Owner = this };
+            if (dlg.ShowDialog() != true)
+                return;
+
             _profiles.Upsert(dlg.Profile, dlg.Password, dlg.Passphrase, dlg.ClearPassword, dlg.ClearPassphrase);
             RefreshProfiles();
+            AppLog.Info($"Profile saved: {dlg.Profile.DisplayTitle}");
         }
         catch (Exception ex)
         {
+            AppLog.Error("EditAndSave failed", ex);
+            MessageBox.Show(this, $"{ex.Message}\n\nЛог: {AppLog.CurrentFile}", "Manta", MessageBoxButton.OK, MessageBoxImage.Error);
+        }
+    }
+
+    private async void CheckUpdates_Click(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            StatusText.Text = "Проверка обновлений…";
+            var svc = new UpdateService();
+            var info = await svc.CheckAsync();
+            if (!string.IsNullOrEmpty(info.Error) && !info.Available)
+            {
+                MessageBox.Show(this,
+                    $"Не удалось проверить обновления: {info.Error}\n\n" +
+                    $"Проверьте %LocalAppData%\\Manta\\update-config.json (ApiBase/Token).",
+                    "Manta", MessageBoxButton.OK, MessageBoxImage.Warning);
+                return;
+            }
+
+            if (!info.Available)
+            {
+                MessageBox.Show(this, $"У вас актуальная версия {info.Current}.", "Manta", MessageBoxButton.OK, MessageBoxImage.Information);
+                StatusText.Text = $"Актуально: {info.Current}";
+                return;
+            }
+
+            var label = info.SameVersion ? $"{info.Latest} (другая сборка)" : info.Latest;
+            var ask = MessageBox.Show(this,
+                $"Доступна версия {label} (сейчас {info.Current}).\n\nОбновить сейчас?",
+                "Manta — обновление",
+                MessageBoxButton.YesNo,
+                MessageBoxImage.Question);
+            if (ask != MessageBoxResult.Yes)
+                return;
+
+            var progress = new Progress<string>(s => StatusText.Text = s);
+            await svc.ApplyAsync(info, progress);
+        }
+        catch (Exception ex)
+        {
+            AppLog.Error("Update failed", ex);
             MessageBox.Show(this, ex.Message, "Manta", MessageBoxButton.OK, MessageBoxImage.Error);
         }
     }

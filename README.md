@@ -31,13 +31,21 @@ dotnet build -c Debug
 dotnet run --project Manta
 ```
 
-## Возможности MVP (v0.6)
+## Возможности (v0.7)
 
 1. Профили SSH/RDP, CRUD, пароли в DPAPI (`%LocalAppData%\Manta`)
 2. SSH-вкладка: xterm.js + resize
 3. SFTP: список, upload/download, скрытие панели
 4. RDP-вкладка: ActiveX, reconnect
-5. known_hosts (SHA256), закрытие вкладок, reconnect
+5. known_hosts, закрытие вкладок, reconnect
+6. Логи: `%LocalAppData%\Manta\logs\`
+7. Самообновление из релизов Gitea (как NotCursor: zip + `.sha256` хеш exe)
+
+## Обновления
+
+1. Скопируйте [docs/update-config.example.json](docs/update-config.example.json) → `%LocalAppData%\Manta\update-config.json` и укажите доступ к API.
+2. В приложении: **Проверить обновления**.
+3. Публикация релиза: `powershell -File scripts\Publish-MantaRelease.ps1`
 
 ## Репозиторий
 

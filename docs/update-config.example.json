@@ -1,0 +1,7 @@
+{
+  "ApiBase": "https://git.kalinamall.ru/api/v1",
+  "Owner": "PapaTramp",
+  "Repo": "manta",
+  "Username": "papatramp",
+  "Token": "REPLACE_WITH_GITEA_TOKEN_OR_PASSWORD"
+}
