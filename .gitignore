@@ -1,0 +1,35 @@
+## .NET
+bin/
+obj/
+[Bb]uild/
+[Ll]og/
+[Ll]ogs/
+*.user
+*.suo
+*.userosscache
+*.sln.docstates
+.vs/
+*.nupkg
+project.lock.json
+artifacts/
+
+## Secrets / local
+*.env
+secrets/
+local/
+*.pfx
+
+## Cursor / IDE
+.cursor/
+.cursorignore
+AGENTS.md
+CURSOR.md
+
+## OS
+Thumbs.db
+Desktop.ini
+.DS_Store
+
+## Publish
+publish/
+out/
