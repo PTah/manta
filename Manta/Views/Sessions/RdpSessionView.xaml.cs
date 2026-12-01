@@ -8,7 +8,7 @@ using Manta.Views;
 
 namespace Manta.Views.Sessions;
 
-public partial class RdpSessionView : UserControl, IDisposable
+public partial class RdpSessionView : UserControl, IDisposable, ISessionLiveStatus
 {
     private readonly ConnectionProfile _profile;
     private readonly CredentialStore _secrets;
@@ -17,6 +17,10 @@ public partial class RdpSessionView : UserControl, IDisposable
     private bool _connectedOnce;
     private bool _disposed;
     private bool _initFailed;
+    private bool _live;
+
+    public bool IsLive => _live;
+    public event Action<bool>? ConnectionStateChanged;
 
     public RdpSessionView(ConnectionProfile profile, CredentialStore secrets, VaultStore vault)
     {
@@ -25,6 +29,14 @@ public partial class RdpSessionView : UserControl, IDisposable
         _secrets = secrets;
         _credentials = new CredentialResolver(secrets, vault);
         Loaded += OnLoadedOnce;
+    }
+
+    private void SetLive(bool live)
+    {
+        if (_live == live)
+            return;
+        _live = live;
+        ConnectionStateChanged?.Invoke(live);
     }
 
     private void OnLoadedOnce(object sender, RoutedEventArgs e)
@@ -60,12 +72,14 @@ public partial class RdpSessionView : UserControl, IDisposable
             {
                 _connectedOnce = true;
                 SessionStatus.Text = $"RDP {_profile.Username}@{_profile.Host}:{_profile.Port} · online";
+                SetLive(true);
             });
             rdp.Disconnected += (code, reason) => SafeUi(() =>
             {
                 SessionStatus.Text = code is 1 or 2
                     ? $"Сессия завершена: {reason}"
                     : $"Отключено ({code}): {reason}";
+                SetLive(false);
             });
 
             try
@@ -92,6 +106,7 @@ public partial class RdpSessionView : UserControl, IDisposable
     private void FailInit(string message, Exception? ex = null)
     {
         _initFailed = true;
+        SetLive(false);
         SessionStatus.Text = "RDP недоступен: " + message;
         RdpHost.Child = new System.Windows.Forms.Label
         {

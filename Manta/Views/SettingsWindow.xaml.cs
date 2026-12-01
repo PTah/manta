@@ -4,6 +4,7 @@ using System.Windows.Input;
 using Manta.Models;
 using Manta.Services;
 using Manta.Services.Ssh;
+using Manta.Services.Update;
 
 namespace Manta.Views;
 
@@ -296,6 +297,54 @@ public partial class SettingsWindow : Window
 
         _vault.Upsert(dlg.Entry, dlg.Password, dlg.ClearPassword);
         RefreshVault();
+    }
+
+    private async void CheckUpdates_Click(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            var btn = sender as Button;
+            if (btn is not null)
+                btn.IsEnabled = false;
+
+            var svc = new UpdateService();
+            var info = await svc.CheckAsync();
+            if (!string.IsNullOrEmpty(info.Error) && !info.Available)
+            {
+                MessageBox.Show(this,
+                    $"Не удалось проверить обновления: {info.Error}\n\n" +
+                    $"Проверьте %LocalAppData%\\Manta\\update-config.json (ApiBase/Token).",
+                    "Manta", MessageBoxButton.OK, MessageBoxImage.Warning);
+                return;
+            }
+
+            if (!info.Available)
+            {
+                MessageBox.Show(this, $"У вас актуальная версия {info.Current}.", "Manta", MessageBoxButton.OK, MessageBoxImage.Information);
+                return;
+            }
+
+            var label = info.SameVersion ? $"{info.Latest} (другая сборка)" : info.Latest;
+            var ask = MessageBox.Show(this,
+                $"Edition: {info.Edition}\nДоступна версия {label} (сейчас {info.Current}).\nПакет: {info.AssetName}\n\nОбновить сейчас?",
+                "Manta — обновление",
+                MessageBoxButton.YesNo,
+                MessageBoxImage.Question);
+            if (ask != MessageBoxResult.Yes)
+                return;
+
+            var progress = new Progress<string>(_ => { });
+            await svc.ApplyAsync(info, progress);
+        }
+        catch (Exception ex)
+        {
+            UiErrors.Show("Manta — обновление", "Сбой обновления.", ex, this);
+        }
+        finally
+        {
+            if (sender is Button b)
+                b.IsEnabled = true;
+        }
     }
 
     private void Close_Click(object sender, RoutedEventArgs e)

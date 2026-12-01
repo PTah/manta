@@ -3,15 +3,47 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:term="clr-namespace:Manta.Views.Terminal">
     <DockPanel>
-        <ToolBarTray DockPanel.Dock="Top" Background="#2D2D30">
-            <ToolBar Background="#2D2D30" Foreground="#DDDDDD">
-                <Button Content="Reconnect" Click="Reconnect_Click" ToolTip="Переподключить SSH и SFTP" />
-                <Separator />
-                <Button Content="SFTP" Click="ToggleExplorer_Click" ToolTip="Показать/скрыть проводник" />
-            </ToolBar>
-        </ToolBarTray>
+        <DockPanel DockPanel.Dock="Top" Margin="0,0,0,4" LastChildFill="True">
+            <Button DockPanel.Dock="Left"
+                    x:Name="ReconnectButton"
+                    Content="Reconnect"
+                    Padding="8,3"
+                    Margin="0,0,6,0"
+                    Click="Reconnect_Click"
+                    ToolTip="Переподключить SSH и SFTP" />
+            <Button DockPanel.Dock="Left"
+                    x:Name="ToggleExplorerButton"
+                    Content="SFTP"
+                    Padding="8,3"
+                    Margin="0,0,6,0"
+                    Click="ToggleExplorer_Click"
+                    ToolTip="Показать / скрыть панель папок" />
+            <Button DockPanel.Dock="Right"
+                    Content="↻"
+                    Width="28"
+                    Margin="4,0,0,0"
+                    ToolTip="Обновить список"
+                    Click="RefreshFiles_Click" />
+            <Button DockPanel.Dock="Right"
+                    Content="↑"
+                    Width="28"
+                    Margin="4,0,0,0"
+                    ToolTip="Загрузить файл…"
+                    Click="Upload_Click" />
+            <Button DockPanel.Dock="Right"
+                    Content=".."
+                    Width="28"
+                    Margin="4,0,0,0"
+                    ToolTip="Вверх"
+                    Click="UpDir_Click" />
+            <TextBox x:Name="PathBox"
+                     Padding="4,3"
+                     VerticalContentAlignment="Center"
+                     KeyDown="PathBox_OnKeyDown"
+                     ToolTip="Текущий путь на сервере" />
+        </DockPanel>
 
-        <StatusBar DockPanel.Dock="Bottom" Background="#2D2D30" Foreground="#CCCCCC">
+        <StatusBar DockPanel.Dock="Bottom">
             <StatusBarItem>
                 <TextBlock x:Name="SessionStatus" Text="Подключение…" />
             </StatusBarItem>
@@ -30,26 +62,27 @@
                 <ColumnDefinition Width="*" />
             </Grid.ColumnDefinitions>
 
-            <DockPanel x:Name="ExplorerPanel" Grid.Column="0" Margin="0,0,4,0">
-                <DockPanel DockPanel.Dock="Top" Margin="0,0,0,6">
-                    <Button DockPanel.Dock="Right" Content="↻" Width="28" Margin="4,0,0,0" ToolTip="Обновить" Click="RefreshFiles_Click" />
-                    <Button DockPanel.Dock="Right" Content="↑" Width="28" Margin="4,0,0,0" ToolTip="Загрузить файл" Click="Upload_Click" />
-                    <Button DockPanel.Dock="Right" Content=".." Width="28" ToolTip="Вверх" Click="UpDir_Click" />
-                    <TextBox x:Name="PathBox" Padding="4" KeyDown="PathBox_OnKeyDown" />
-                </DockPanel>
+            <Border x:Name="ExplorerPanel"
+                    Grid.Column="0"
+                    Margin="0,0,4,0"
+                    AllowDrop="True"
+                    DragOver="Explorer_OnDragOver"
+                    Drop="Explorer_OnDrop"
+                    Background="Transparent">
                 <DataGrid x:Name="FilesGrid"
                           AutoGenerateColumns="False"
                           IsReadOnly="True"
                           CanUserAddRows="False"
                           HeadersVisibility="Column"
                           SelectionMode="Single"
-                          Background="#252526"
-                          Foreground="#DDDDDD"
+                          Background="{DynamicResource App.BgElevated}"
+                          Foreground="{DynamicResource App.Fg}"
                           BorderThickness="0"
-                          RowBackground="#252526"
-                          AlternatingRowBackground="#2A2A2A"
                           GridLinesVisibility="Horizontal"
-                          HorizontalGridLinesBrush="#333333"
+                          HorizontalGridLinesBrush="{DynamicResource App.Border}"
+                          AllowDrop="True"
+                          DragOver="Explorer_OnDragOver"
+                          Drop="Explorer_OnDrop"
                           MouseDoubleClick="FilesGrid_OnMouseDoubleClick">
                     <DataGrid.Columns>
                         <DataGridTextColumn Header="Имя" Binding="{Binding Name}" Width="*" />
@@ -64,9 +97,13 @@
                         </ContextMenu>
                     </DataGrid.ContextMenu>
                 </DataGrid>
-            </DockPanel>
+            </Border>
 
-            <GridSplitter x:Name="ExplorerSplitter" Grid.Column="1" Width="4" HorizontalAlignment="Stretch" Background="#3E3E42" />
+            <GridSplitter x:Name="ExplorerSplitter"
+                          Grid.Column="1"
+                          Width="4"
+                          HorizontalAlignment="Stretch"
+                          Background="{DynamicResource App.Border}" />
 
             <term:XtermHost x:Name="Terminal" Grid.Column="2" />
         </Grid>

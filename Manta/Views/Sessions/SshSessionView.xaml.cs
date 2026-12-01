@@ -7,7 +7,7 @@ using Manta.Services;
 
 namespace Manta.Views.Sessions;
 
-public partial class SshSessionView : UserControl, IDisposable
+public partial class SshSessionView : UserControl, IDisposable, ISessionLiveStatus
 {
     private readonly ConnectionProfile _profile;
     private readonly SessionFactory _factory;
@@ -19,6 +19,10 @@ public partial class SshSessionView : UserControl, IDisposable
     private int _rows = 24;
     private bool _disposed;
     private bool _explorerVisible = true;
+    private bool _live;
+
+    public bool IsLive => _live;
+    public event Action<bool>? ConnectionStateChanged;
 
     public SshSessionView(ConnectionProfile profile, SessionFactory factory, KnownHostsStore knownHosts, AppSettings settings)
     {
@@ -46,24 +50,36 @@ public partial class SshSessionView : UserControl, IDisposable
     {
         try
         {
+            SetLive(false);
             SessionStatus.Text = $"Подключение к {_profile.Host}…";
             TransferStatus.Text = string.Empty;
-            _session?.Dispose();
+            DetachSession();
             _session = _factory.CreateSshSession(_profile);
             _session.HostKeyTrustHandler = TrustHostKey;
             _session.TerminalDataReceived += OnData;
             _session.TerminalError += OnError;
+            _session.SessionEnded += OnSessionEnded;
             await _session.ConnectAsync(_cols, _rows);
             SessionStatus.Text = $"SSH {_profile.Username}@{_profile.Host}:{_profile.Port} · online";
+            SetLive(true);
             _remotePath = "/";
             PathBox.Text = _remotePath;
             await RefreshFilesAsync();
         }
         catch (Exception ex)
         {
+            SetLive(false);
             SessionStatus.Text = $"Ошибка: {ex.Message}";
             UiErrors.Show("Manta — SSH", "Не удалось подключиться.", ex, Window.GetWindow(this));
         }
+    }
+
+    private void SetLive(bool live)
+    {
+        if (_live == live)
+            return;
+        _live = live;
+        ConnectionStateChanged?.Invoke(live);
     }
 
     private bool TrustHostKey(string host, byte[] hostKey)
@@ -123,6 +139,7 @@ public partial class SshSessionView : UserControl, IDisposable
             SplitterColumn.Width = new GridLength(0);
             ExplorerPanel.Visibility = Visibility.Collapsed;
             ExplorerSplitter.Visibility = Visibility.Collapsed;
+            ToggleExplorerButton.Content = "SFTP ▸";
             return;
         }
 
@@ -130,6 +147,7 @@ public partial class SshSessionView : UserControl, IDisposable
         SplitterColumn.Width = new GridLength(4);
         ExplorerPanel.Visibility = Visibility.Visible;
         ExplorerSplitter.Visibility = Visibility.Visible;
+        ToggleExplorerButton.Content = "SFTP ◂";
     }
 
     private void PersistExplorerWidth()
@@ -215,21 +233,82 @@ public partial class SshSessionView : UserControl, IDisposable
         if (_session is null)
             return;
 
-        var dlg = new Microsoft.Win32.OpenFileDialog { Title = "Загрузить на сервер" };
+        var dlg = new Microsoft.Win32.OpenFileDialog
+        {
+            Title = "Загрузить на сервер",
+            Multiselect = true
+        };
         if (dlg.ShowDialog() != true)
             return;
 
-        var remote = CombineRemote(_remotePath, Path.GetFileName(dlg.FileName));
+        await UploadLocalFilesAsync(dlg.FileNames);
+    }
+
+    private void Explorer_OnDragOver(object sender, System.Windows.DragEventArgs e)
+    {
+        if (e.Data.GetDataPresent(System.Windows.DataFormats.FileDrop) && _session?.IsSftpConnected == true)
+        {
+            e.Effects = System.Windows.DragDropEffects.Copy;
+            e.Handled = true;
+            return;
+        }
+
+        e.Effects = System.Windows.DragDropEffects.None;
+        e.Handled = true;
+    }
+
+    private async void Explorer_OnDrop(object sender, System.Windows.DragEventArgs e)
+    {
+        if (!e.Data.GetDataPresent(System.Windows.DataFormats.FileDrop))
+            return;
+
+        if (e.Data.GetData(System.Windows.DataFormats.FileDrop) is not string[] paths || paths.Length == 0)
+            return;
+
+        e.Handled = true;
+        await UploadLocalFilesAsync(paths);
+    }
+
+    private async Task UploadLocalFilesAsync(IEnumerable<string> localPaths)
+    {
+        if (_session is null || !_session.IsSftpConnected)
+        {
+            UiErrors.Show("Manta — SFTP", "SFTP не подключён — загрузка невозможна.", owner: Window.GetWindow(this));
+            return;
+        }
+
+        var files = localPaths.Where(File.Exists).ToList();
+        var dirs = localPaths.Where(Directory.Exists).ToList();
+        if (dirs.Count > 0)
+        {
+            UiErrors.Show(
+                "Manta — SFTP",
+                "Перетаскивание папок пока не поддерживается. Перетащите отдельные файлы.",
+                owner: Window.GetWindow(this));
+        }
+
+        if (files.Count == 0)
+            return;
+
         try
         {
-            TransferStatus.Text = $"Загрузка → {remote}";
-            await _session.UploadFileAsync(dlg.FileName, remote);
-            TransferStatus.Text = $"Загружено: {Path.GetFileName(dlg.FileName)}";
+            foreach (var local in files)
+            {
+                var name = Path.GetFileName(local);
+                var remote = CombineRemote(_remotePath, name);
+                TransferStatus.Text = $"Загрузка → {remote}";
+                await _session.UploadFileAsync(local, remote);
+            }
+
+            TransferStatus.Text = files.Count == 1
+                ? $"Загружено: {Path.GetFileName(files[0])}"
+                : $"Загружено файлов: {files.Count}";
             await RefreshFilesAsync();
         }
         catch (Exception ex)
         {
             TransferStatus.Text = $"Upload: {ex.Message}";
+            UiErrors.Show("Manta — SFTP", "Не удалось загрузить файл(ы).", ex, Window.GetWindow(this));
         }
     }
 
@@ -255,13 +334,27 @@ public partial class SshSessionView : UserControl, IDisposable
         catch (Exception ex)
         {
             TransferStatus.Text = $"Download: {ex.Message}";
+            UiErrors.Show("Manta — SFTP", "Не удалось скачать файл.", ex, Window.GetWindow(this));
         }
     }
 
     private void OnData(byte[] data) => Dispatcher.Invoke(() => Terminal.WriteBytes(data));
 
     private void OnError(string message) =>
-        Dispatcher.Invoke(() => SessionStatus.Text = $"Ошибка потока: {message}");
+        Dispatcher.Invoke(() =>
+        {
+            SessionStatus.Text = $"Ошибка потока: {message}";
+            SetLive(false);
+        });
+
+    private void OnSessionEnded() =>
+        Dispatcher.Invoke(() =>
+        {
+            if (_disposed)
+                return;
+            SessionStatus.Text = "SSH отключён";
+            SetLive(false);
+        });
 
     private void OnInput(string data) => _session?.SendToTerminal(data);
 
@@ -289,6 +382,17 @@ public partial class SshSessionView : UserControl, IDisposable
         return dir == "/" ? "/" + name : dir + "/" + name;
     }
 
+    private void DetachSession()
+    {
+        if (_session is null)
+            return;
+        _session.TerminalDataReceived -= OnData;
+        _session.TerminalError -= OnError;
+        _session.SessionEnded -= OnSessionEnded;
+        _session.Dispose();
+        _session = null;
+    }
+
     public void Dispose()
     {
         if (_disposed)
@@ -297,11 +401,6 @@ public partial class SshSessionView : UserControl, IDisposable
         PersistExplorerWidth();
         Terminal.InputReceived -= OnInput;
         Terminal.TerminalSizeChanged -= OnSize;
-        if (_session is not null)
-        {
-            _session.TerminalDataReceived -= OnData;
-            _session.TerminalError -= OnError;
-            _session.Dispose();
-        }
+        DetachSession();
     }
 }

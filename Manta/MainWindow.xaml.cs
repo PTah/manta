@@ -1,9 +1,9 @@
 ﻿using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
+using System.Windows.Media;
 using Manta.Models;
 using Manta.Services;
-using Manta.Services.Update;
 using Manta.Views;
 using Manta.Views.Sessions;
 
@@ -11,6 +11,8 @@ namespace Manta;
 
 public partial class MainWindow : Window
 {
+    private static readonly Brush TabDeadBrush = CreateFrozenBrush(0xE8, 0x3B, 0x3B);
+
     private readonly CredentialStore _secrets = new();
     private readonly VaultStore _vault = new();
     private readonly ProfileRepository _profiles;
@@ -36,6 +38,16 @@ public partial class MainWindow : Window
         };
     }
 
+    private static SolidColorBrush CreateFrozenBrush(byte r, byte g, byte b)
+    {
+        var brush = new SolidColorBrush(Color.FromRgb(r, g, b));
+        brush.Freeze();
+        return brush;
+    }
+
+    private Brush LiveTabBrush() =>
+        TryFindResource("App.Fg") as Brush ?? CreateFrozenBrush(0xDD, 0xDD, 0xDD);
+
     private void OnLoadedOnce(object sender, RoutedEventArgs e)
     {
         Loaded -= OnLoadedOnce;
@@ -48,6 +60,28 @@ public partial class MainWindow : Window
         ProfilesList.ItemsSource = null;
         ProfilesList.ItemsSource = _profiles.All;
         StatusText.Text = $"{AppEdition.Label} · профилей: {_profiles.All.Count} · {AppPaths.Root}";
+    }
+
+    private void ProfilesList_OnContextMenuOpening(object sender, ContextMenuEventArgs e)
+    {
+        var has = ProfilesList.SelectedItem is ConnectionProfile;
+        CtxOpen.IsEnabled = has;
+        CtxEdit.IsEnabled = has;
+        CtxDelete.IsEnabled = has;
+    }
+
+    private void ProfilesList_OnKeyDown(object sender, System.Windows.Input.KeyEventArgs e)
+    {
+        if (e.Key == Key.Enter)
+        {
+            OpenSelectedProfile();
+            e.Handled = true;
+        }
+        else if (e.Key == Key.Delete)
+        {
+            DeleteProfile_Click(sender, e);
+            e.Handled = true;
+        }
     }
 
     private void AddProfile_Click(object sender, RoutedEventArgs e) => EditAndSave(null);
@@ -111,12 +145,28 @@ public partial class MainWindow : Window
                 ? new SshSessionView(profile, _sessions, _knownHosts, _settings)
                 : new RdpSessionView(profile, _secrets, _vault);
 
+            var title = $"{profile.KindLabel}: {profile.DisplayTitle}";
+            var header = new TextBlock
+            {
+                Text = title,
+                Foreground = LiveTabBrush(),
+                VerticalAlignment = VerticalAlignment.Center
+            };
+
             var tab = new TabItem
             {
-                Header = $"{profile.KindLabel}: {profile.DisplayTitle}",
+                Header = header,
                 Content = view,
                 Tag = profile.Id
             };
+
+            if (view is ISessionLiveStatus live)
+            {
+                live.ConnectionStateChanged += isLive =>
+                    Dispatcher.BeginInvoke(() => ApplyTabLiveState(header, title, isLive));
+                ApplyTabLiveState(header, title, live.IsLive);
+            }
+
             SessionsTabs.Items.Add(tab);
             if (activate)
                 SessionsTabs.SelectedItem = tab;
@@ -131,6 +181,13 @@ public partial class MainWindow : Window
             UiErrors.Show("Manta — сессия", $"Не удалось открыть «{profile.DisplayTitle}».", ex, this);
             return false;
         }
+    }
+
+    private void ApplyTabLiveState(TextBlock header, string baseTitle, bool isLive)
+    {
+        header.Text = isLive ? baseTitle : "✗ " + baseTitle;
+        header.Foreground = isLive ? LiveTabBrush() : TabDeadBrush;
+        header.FontWeight = isLive ? FontWeights.Normal : FontWeights.SemiBold;
     }
 
     private void RestoreOpenSessions()
@@ -167,7 +224,6 @@ public partial class MainWindow : Window
             else if (SessionsTabs.Items.Count > 0)
                 SessionsTabs.SelectedIndex = SessionsTabs.Items.Count - 1;
 
-            // Убрать из файла профили, которых уже нет.
             PersistOpenSessions();
             AppLog.Info($"Restored {opened.Count} open session(s)");
         }
@@ -266,54 +322,6 @@ public partial class MainWindow : Window
         catch (Exception ex)
         {
             UiErrors.Show("Manta", "Не удалось сохранить профиль.", ex, this);
-        }
-    }
-
-    private async void CheckUpdates_Click(object sender, RoutedEventArgs e)
-    {
-        try
-        {
-            StatusText.Text = "Проверка обновлений…";
-            var svc = new UpdateService();
-            var info = await svc.CheckAsync();
-            if (!string.IsNullOrEmpty(info.Error) && !info.Available)
-            {
-                MessageBox.Show(this,
-                    $"Не удалось проверить обновления: {info.Error}\n\n" +
-                    $"Проверьте %LocalAppData%\\Manta\\update-config.json (ApiBase/Token).",
-                    "Manta", MessageBoxButton.OK, MessageBoxImage.Warning);
-                return;
-            }
-
-            if (!info.Available)
-            {
-                MessageBox.Show(this, $"У вас актуальная версия {info.Current}.", "Manta", MessageBoxButton.OK, MessageBoxImage.Information);
-                StatusText.Text = $"Актуально: {info.Current}";
-                return;
-            }
-
-            var label = info.SameVersion ? $"{info.Latest} (другая сборка)" : info.Latest;
-            var ask = MessageBox.Show(this,
-                $"Edition: {info.Edition}\nДоступна версия {label} (сейчас {info.Current}).\nПакет: {info.AssetName}\n\nОбновить сейчас?",
-                "Manta — обновление",
-                MessageBoxButton.YesNo,
-                MessageBoxImage.Question);
-            if (ask != MessageBoxResult.Yes)
-                return;
-
-            var progress = new Progress<string>(s =>
-            {
-                void Set() => StatusText.Text = s;
-                if (Dispatcher.CheckAccess())
-                    Set();
-                else
-                    Dispatcher.Invoke(Set);
-            });
-            await svc.ApplyAsync(info, progress);
-        }
-        catch (Exception ex)
-        {
-            UiErrors.Show("Manta — обновление", "Сбой обновления.", ex, this);
         }
     }
 

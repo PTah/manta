@@ -20,6 +20,9 @@ public sealed class ServerSession : IDisposable
 
     public event Action<string>? TerminalError;
 
+    /// <summary>SSH-сессия оборвалась (удалённо или по ошибке), пока view ещё жив.</summary>
+    public event Action? SessionEnded;
+
     /// <summary>Проверка host key: вернуть true, чтобы доверять ключу.</summary>
     public Func<string, byte[], bool>? HostKeyTrustHandler { get; set; }
 
@@ -50,6 +53,15 @@ public sealed class ServerSession : IDisposable
         _sftp = new SftpClient(sftpInfo);
         AttachHostKeyHandling(_ssh);
         AttachHostKeyHandling(_sftp);
+        _ssh.ErrorOccurred += (_, e) =>
+        {
+            TerminalError?.Invoke(e.Exception?.Message ?? "SSH error");
+            SessionEnded?.Invoke();
+        };
+        _sftp.ErrorOccurred += (_, e) =>
+        {
+            TerminalError?.Invoke(e.Exception?.Message ?? "SFTP error");
+        };
     }
 
     private void AttachHostKeyHandling(BaseClient client)
@@ -201,6 +213,9 @@ public sealed class ServerSession : IDisposable
                 break;
             }
         }
+
+        if (!_disposed)
+            SessionEnded?.Invoke();
     }
 
     private void EnsureSftp()

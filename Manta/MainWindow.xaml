@@ -26,21 +26,28 @@
                            FontWeight="SemiBold"
                            Margin="0,0,0,8" />
 
-                <StackPanel DockPanel.Dock="Bottom" Margin="0,8,0,0">
-                    <StackPanel Orientation="Horizontal" Margin="0,0,0,6">
-                        <Button Content="Добавить" Width="70" Margin="0,0,4,0" Click="AddProfile_Click" />
-                        <Button Content="Изменить" Width="70" Margin="0,0,4,0" Click="EditProfile_Click" />
-                        <Button Content="Удалить" Width="70" Margin="0,0,4,0" Click="DeleteProfile_Click" />
-                        <Button Content="Открыть" Width="70" Click="OpenProfile_Click" />
-                    </StackPanel>
-                    <Button Content="Настройки" Click="Settings_Click" HorizontalAlignment="Stretch" Margin="0,0,0,6" />
-                    <Button Content="Проверить обновления" Click="CheckUpdates_Click" HorizontalAlignment="Stretch" />
-                </StackPanel>
+                <Button DockPanel.Dock="Bottom"
+                        Content="Настройки"
+                        Click="Settings_Click"
+                        HorizontalAlignment="Stretch"
+                        Margin="0,8,0,0" />
 
                 <ListBox x:Name="ProfilesList"
                          BorderThickness="0"
                          DisplayMemberPath="DisplayTitle"
-                         MouseDoubleClick="ProfilesList_OnMouseDoubleClick" />
+                         MouseDoubleClick="ProfilesList_OnMouseDoubleClick"
+                         KeyDown="ProfilesList_OnKeyDown"
+                         ContextMenuOpening="ProfilesList_OnContextMenuOpening">
+                    <ListBox.ContextMenu>
+                        <ContextMenu>
+                            <MenuItem x:Name="CtxOpen" Header="Открыть" Click="OpenProfile_Click" InputGestureText="Enter" />
+                            <MenuItem x:Name="CtxEdit" Header="Изменить…" Click="EditProfile_Click" />
+                            <MenuItem x:Name="CtxDelete" Header="Удалить…" Click="DeleteProfile_Click" />
+                            <Separator />
+                            <MenuItem Header="Добавить профиль…" Click="AddProfile_Click" />
+                        </ContextMenu>
+                    </ListBox.ContextMenu>
+                </ListBox>
             </DockPanel>
 
             <GridSplitter Grid.Column="1"

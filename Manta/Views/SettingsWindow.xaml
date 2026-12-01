@@ -71,7 +71,7 @@
                     </StackPanel>
                 </GroupBox>
 
-                <GroupBox Header="Хранилище логинов и паролей (DPAPI)" Padding="10">
+                <GroupBox Header="Хранилище логинов и паролей (DPAPI)" Padding="10" Margin="0,0,0,12">
                     <DockPanel MinHeight="160">
                         <TextBlock DockPanel.Dock="Top"
                                    TextWrapping="Wrap"
@@ -89,6 +89,19 @@
                                  DisplayMemberPath="DisplayTitle"
                                  MouseDoubleClick="VaultList_OnMouseDoubleClick" />
                     </DockPanel>
+                </GroupBox>
+
+                <GroupBox Header="Обновления" Padding="10">
+                    <StackPanel>
+                        <TextBlock TextWrapping="Wrap"
+                                   Margin="0,0,0,8"
+                                   Foreground="{DynamicResource App.FgMuted}"
+                                   Text="Проверка новой версии Manta на зеркале релизов." />
+                        <Button Content="Проверить обновления…"
+                                Width="180"
+                                HorizontalAlignment="Left"
+                                Click="CheckUpdates_Click" />
+                    </StackPanel>
                 </GroupBox>
             </StackPanel>
         </ScrollViewer>
