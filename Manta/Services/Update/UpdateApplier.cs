@@ -52,8 +52,25 @@ public static class UpdateApplier
 
         var helper = Process.Start(psi) ?? throw new InvalidOperationException("Не удалось запустить helper обновления.");
         AppLog.Info($"Spawned update helper pid={helper.Id}, log={logPath}");
-        Thread.Sleep(800);
-        System.Windows.Application.Current?.Shutdown();
+        Thread.Sleep(400);
+
+        // Shutdown только с UI-потока — иначе InvalidOperationException (другой поток — владелец).
+        try
+        {
+            var app = System.Windows.Application.Current;
+            if (app?.Dispatcher is { } dispatcher)
+            {
+                if (dispatcher.CheckAccess())
+                    app.Shutdown();
+                else
+                    dispatcher.Invoke(() => app.Shutdown());
+            }
+        }
+        catch (Exception ex)
+        {
+            AppLog.Warn($"Shutdown after update: {ex.Message}");
+        }
+
         Environment.Exit(0);
     }
 

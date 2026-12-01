@@ -158,7 +158,19 @@ public sealed class UpdateService
                      ?? throw new InvalidOperationException("Не удалось определить путь текущего exe.");
 
         progress?.Report("Запуск подмены…");
-        UpdateApplier.SpawnSwap(stage, Path.GetDirectoryName(newExe)!, target);
+
+        // SpawnSwap/Shutdown должны уйти на UI-диспетчер (после ConfigureAwait(false) мы на пуле).
+        var app = System.Windows.Application.Current;
+        if (app?.Dispatcher is { } dispatcher && !dispatcher.CheckAccess())
+        {
+            await dispatcher.InvokeAsync(() =>
+                UpdateApplier.SpawnSwap(stage, Path.GetDirectoryName(newExe)!, target));
+        }
+        else
+        {
+            UpdateApplier.SpawnSwap(stage, Path.GetDirectoryName(newExe)!, target);
+        }
+
         AppLog.Info($"Update helper spawned (edition={AppEdition.Label}); exiting for swap.");
     }
 

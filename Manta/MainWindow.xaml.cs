@@ -172,7 +172,14 @@ public partial class MainWindow : Window
             if (ask != MessageBoxResult.Yes)
                 return;
 
-            var progress = new Progress<string>(s => StatusText.Text = s);
+            var progress = new Progress<string>(s =>
+            {
+                void Set() => StatusText.Text = s;
+                if (Dispatcher.CheckAccess())
+                    Set();
+                else
+                    Dispatcher.Invoke(Set);
+            });
             await svc.ApplyAsync(info, progress);
         }
         catch (Exception ex)
