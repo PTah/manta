@@ -245,7 +245,8 @@ public sealed class RdpControl : AxHost
     /// <summary>Проверка, что ClassFactory реально отдаёт экземпляр (не только запись в реестре).</summary>
     private static bool CanCoCreate(Guid clsid)
     {
-        var hr = CoCreateInstance(ref clsid, IntPtr.Zero, 1 /*CLSCTX_INPROC_SERVER*/, ref IidIUnknown, out var punk);
+        var iid = IidIUnknown;
+        var hr = CoCreateInstance(ref clsid, IntPtr.Zero, 1 /*CLSCTX_INPROC_SERVER*/, ref iid, out var punk);
         if (hr == 0 && punk != IntPtr.Zero)
         {
             Marshal.Release(punk);
