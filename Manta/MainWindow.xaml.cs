@@ -1,0 +1,665 @@
+﻿using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Input;
+using System.Windows.Media;
+using Manta.Models;
+using Manta.Services;
+using Manta.Views;
+using Manta.Views.Sessions;
+
+namespace Manta;
+
+public partial class MainWindow : Window
+{
+    public const string UngroupedKey = "";
+    public const string UngroupedTitle = "Без группы";
+
+    private static readonly Brush TabDeadBrush = CreateFrozenBrush(0xE8, 0x3B, 0x3B);
+
+    private readonly CredentialStore _secrets = new();
+    private readonly VaultStore _vault = new();
+    private readonly ProfileRepository _profiles;
+    private readonly SessionFactory _sessions;
+    private readonly KnownHostsStore _knownHosts = new();
+    private readonly OpenSessionsStore _openSessions = new();
+    private readonly AppSettings _settings;
+    private bool _restoring;
+    private bool _persistReady;
+    private System.Windows.Point _dragStart;
+    private ProfileTreeItem? _dragItem;
+
+    public MainWindow(AppSettings? settings = null)
+    {
+        InitializeComponent();
+        _settings = settings ?? AppSettings.Load();
+        _profiles = new ProfileRepository(_secrets);
+        _sessions = new SessionFactory(_secrets, _vault);
+        ApplySidebarWidth(_settings.SidebarWidth);
+        RefreshProfiles();
+        Loaded += OnLoadedOnce;
+        Closed += (_, _) =>
+        {
+            PersistSidebarWidth();
+            PersistOpenSessions();
+            PersistExpandedGroups();
+            DisposeSessionTabs();
+        };
+    }
+
+    private void ApplySidebarWidth(double width)
+    {
+        if (width is < 160 or > 640)
+            width = 300;
+        SidebarColumn.Width = new GridLength(width);
+    }
+
+    private void PersistSidebarWidth()
+    {
+        try
+        {
+            if (SidebarColumn.Width.IsAbsolute)
+            {
+                var w = SidebarColumn.Width.Value;
+                if (Math.Abs(w - _settings.SidebarWidth) < 0.5)
+                    return;
+                _settings.SidebarWidth = w;
+                _settings.Save();
+            }
+        }
+        catch (Exception ex)
+        {
+            AppLog.Warn("PersistSidebarWidth failed: " + ex.Message);
+        }
+    }
+
+    private void SidebarSplitter_OnDragCompleted(object sender, System.Windows.Controls.Primitives.DragCompletedEventArgs e) =>
+        PersistSidebarWidth();
+
+    private static SolidColorBrush CreateFrozenBrush(byte r, byte g, byte b)
+    {
+        var brush = new SolidColorBrush(Color.FromRgb(r, g, b));
+        brush.Freeze();
+        return brush;
+    }
+
+    private Brush LiveTabBrush() =>
+        TryFindResource("App.Fg") as Brush ?? CreateFrozenBrush(0xDD, 0xDD, 0xDD);
+
+    private void OnLoadedOnce(object sender, RoutedEventArgs e)
+    {
+        Loaded -= OnLoadedOnce;
+        RestoreOpenSessions();
+        _persistReady = true;
+    }
+
+    private ProfileTreeItem? SelectedTreeItem => ProfilesTree.SelectedItem as ProfileTreeItem;
+
+    private ConnectionProfile? SelectedProfile =>
+        SelectedTreeItem is { IsGroup: false, Profile: { } p } ? p : null;
+
+    private void RefreshProfiles()
+    {
+        var all = _profiles.All.ToList();
+        var expanded = new HashSet<string>(_settings.ExpandedSessionGroups ?? [], StringComparer.OrdinalIgnoreCase);
+
+        var groupNames = _settings.SessionGroups
+            .Concat(all.Select(p => ProfileRepository.NormalizeCategory(p.Category)).Where(c => c is not null).Select(c => c!))
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .OrderBy(c => c, StringComparer.OrdinalIgnoreCase)
+            .ToList();
+
+        // Синхронизировать явный список групп с реально используемыми.
+        foreach (var name in groupNames)
+        {
+            if (!_settings.SessionGroups.Any(g => string.Equals(g, name, StringComparison.OrdinalIgnoreCase)))
+                _settings.SessionGroups.Add(name);
+        }
+
+        var roots = new List<ProfileTreeItem>();
+        foreach (var name in groupNames)
+        {
+            var children = all
+                .Where(p => string.Equals(ProfileRepository.NormalizeCategory(p.Category), name, StringComparison.OrdinalIgnoreCase))
+                .OrderBy(p => p.DisplayTitle, StringComparer.OrdinalIgnoreCase)
+                .Select(ToProfileNode)
+                .ToList();
+
+            roots.Add(new ProfileTreeItem
+            {
+                Title = $"{name} ({children.Count})",
+                IsGroup = true,
+                GroupKey = name,
+                IsExpanded = expanded.Count == 0 || expanded.Contains(name),
+                Children = children
+            });
+        }
+
+        var ungrouped = all
+            .Where(p => ProfileRepository.NormalizeCategory(p.Category) is null)
+            .OrderBy(p => p.DisplayTitle, StringComparer.OrdinalIgnoreCase)
+            .Select(ToProfileNode)
+            .ToList();
+
+        if (ungrouped.Count > 0 || roots.Count == 0)
+        {
+            roots.Add(new ProfileTreeItem
+            {
+                Title = $"{UngroupedTitle} ({ungrouped.Count})",
+                IsGroup = true,
+                GroupKey = UngroupedKey,
+                IsExpanded = expanded.Count == 0 || expanded.Contains(UngroupedKey) || expanded.Contains(UngroupedTitle),
+                Children = ungrouped
+            });
+        }
+
+        ProfilesTree.ItemsSource = null;
+        ProfilesTree.ItemsSource = roots;
+        RefreshStatusBar(all.Count, groupNames.Count);
+    }
+
+    private void RefreshStatusBar(int? profileCount = null, int? groupCount = null)
+    {
+        var profiles = profileCount ?? _profiles.All.Count;
+        var groups = groupCount ?? _settings.SessionGroups.Count;
+        var open = SessionsTabs.Items.Count;
+        StatusText.Text = open > 0
+            ? $"{AppEdition.Label} · открыто сессий: {open} · профилей: {profiles} · групп: {groups}"
+            : $"{AppEdition.Label} · готово · профилей: {profiles} · групп: {groups}";
+    }
+
+    private static ProfileTreeItem ToProfileNode(ConnectionProfile p) => new()
+    {
+        Title = p.DisplayTitle,
+        IsGroup = false,
+        GroupKey = ProfileRepository.NormalizeCategory(p.Category) ?? UngroupedKey,
+        Profile = p
+    };
+
+    private void PersistExpandedGroups()
+    {
+        try
+        {
+            if (ProfilesTree.ItemsSource is not IEnumerable<ProfileTreeItem> roots)
+                return;
+
+            _settings.ExpandedSessionGroups = roots
+                .Where(r => r.IsGroup && r.IsExpanded)
+                .Select(r => r.GroupKey)
+                .ToList();
+            _settings.Save();
+        }
+        catch (Exception ex)
+        {
+            AppLog.Warn("PersistExpandedGroups failed: " + ex.Message);
+        }
+    }
+
+    private void ProfilesTree_OnExpanded(object sender, RoutedEventArgs e)
+    {
+        if (e.OriginalSource is TreeViewItem { DataContext: ProfileTreeItem { IsGroup: true } })
+            PersistExpandedGroups();
+    }
+
+    private void ProfilesTree_OnCollapsed(object sender, RoutedEventArgs e)
+    {
+        if (e.OriginalSource is TreeViewItem { DataContext: ProfileTreeItem { IsGroup: true } })
+            PersistExpandedGroups();
+    }
+
+    private void ProfilesTree_OnContextMenuOpening(object sender, ContextMenuEventArgs e)
+    {
+        var item = SelectedTreeItem;
+        var isProfile = item is { IsGroup: false, Profile: not null };
+        var isNamedGroup = item is { IsGroup: true } && !string.IsNullOrEmpty(item.GroupKey);
+
+        CtxOpen.IsEnabled = isProfile;
+        CtxEdit.IsEnabled = isProfile;
+        CtxDelete.IsEnabled = isProfile;
+        CtxAddInGroup.IsEnabled = item is { IsGroup: true };
+        CtxRenameGroup.IsEnabled = isNamedGroup;
+        CtxDeleteGroup.IsEnabled = isNamedGroup;
+    }
+
+    private void ProfilesTree_OnKeyDown(object sender, System.Windows.Input.KeyEventArgs e)
+    {
+        if (e.Key == Key.Enter)
+        {
+            OpenSelectedProfile();
+            e.Handled = true;
+        }
+        else if (e.Key == Key.Delete)
+        {
+            if (SelectedTreeItem is { IsGroup: true })
+                DeleteGroup_Click(sender, e);
+            else
+                DeleteProfile_Click(sender, e);
+            e.Handled = true;
+        }
+    }
+
+    private void ProfilesTree_OnMouseDoubleClick(object sender, MouseButtonEventArgs e)
+    {
+        if (SelectedProfile is not null)
+            OpenSelectedProfile();
+    }
+
+    private void AddProfile_Click(object sender, RoutedEventArgs e) => EditAndSave(null, preferredCategory: null);
+
+    private void AddProfileInGroup_Click(object sender, RoutedEventArgs e)
+    {
+        var group = SelectedTreeItem is { IsGroup: true } item ? item.GroupKey : null;
+        EditAndSave(null, preferredCategory: string.IsNullOrEmpty(group) ? null : group);
+    }
+
+    private void EditProfile_Click(object sender, RoutedEventArgs e)
+    {
+        if (SelectedProfile is ConnectionProfile selected)
+            EditAndSave(selected, preferredCategory: null);
+    }
+
+    private void DeleteProfile_Click(object sender, RoutedEventArgs e)
+    {
+        if (SelectedProfile is not ConnectionProfile selected)
+            return;
+
+        var confirm = MessageBox.Show(
+            this,
+            $"Удалить профиль «{selected.DisplayTitle}» и его секреты?",
+            "Manta",
+            MessageBoxButton.YesNo,
+            MessageBoxImage.Question);
+
+        if (confirm != MessageBoxResult.Yes)
+            return;
+
+        CloseTabsForProfile(selected.Id);
+        _openSessions.Remove(selected.Id);
+        _profiles.Delete(selected.Id);
+        RefreshProfiles();
+        PersistOpenSessions();
+    }
+
+    private void AddGroup_Click(object sender, RoutedEventArgs e)
+    {
+        var dlg = new TextPromptWindow("Новая группа", "Имя группы (как папка в MobaXterm):") { Owner = this };
+        if (dlg.ShowDialog() != true)
+            return;
+
+        var name = dlg.Value;
+        if (_settings.SessionGroups.Any(g => string.Equals(g, name, StringComparison.OrdinalIgnoreCase)))
+        {
+            MessageBox.Show(this, "Такая группа уже есть.", "Manta", MessageBoxButton.OK, MessageBoxImage.Information);
+            return;
+        }
+
+        _settings.SessionGroups.Add(name);
+        if (!_settings.ExpandedSessionGroups.Contains(name, StringComparer.OrdinalIgnoreCase))
+            _settings.ExpandedSessionGroups.Add(name);
+        _settings.Save();
+        RefreshProfiles();
+    }
+
+    private void RenameGroup_Click(object sender, RoutedEventArgs e)
+    {
+        if (SelectedTreeItem is not { IsGroup: true } group || string.IsNullOrEmpty(group.GroupKey))
+            return;
+
+        var dlg = new TextPromptWindow("Переименовать группу", "Новое имя группы:", group.GroupKey) { Owner = this };
+        if (dlg.ShowDialog() != true)
+            return;
+
+        var newName = dlg.Value;
+        if (string.Equals(newName, group.GroupKey, StringComparison.OrdinalIgnoreCase))
+            return;
+
+        if (_settings.SessionGroups.Any(g => string.Equals(g, newName, StringComparison.OrdinalIgnoreCase)) ||
+            _profiles.All.Any(p => string.Equals(ProfileRepository.NormalizeCategory(p.Category), newName, StringComparison.OrdinalIgnoreCase)))
+        {
+            MessageBox.Show(this, "Группа с таким именем уже существует.", "Manta", MessageBoxButton.OK, MessageBoxImage.Warning);
+            return;
+        }
+
+        _profiles.RenameCategory(group.GroupKey, newName);
+        _settings.SessionGroups.RemoveAll(g => string.Equals(g, group.GroupKey, StringComparison.OrdinalIgnoreCase));
+        _settings.SessionGroups.Add(newName);
+        _settings.ExpandedSessionGroups = _settings.ExpandedSessionGroups
+            .Select(g => string.Equals(g, group.GroupKey, StringComparison.OrdinalIgnoreCase) ? newName : g)
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToList();
+        _settings.Save();
+        RefreshProfiles();
+    }
+
+    private void DeleteGroup_Click(object sender, RoutedEventArgs e)
+    {
+        if (SelectedTreeItem is not { IsGroup: true } group || string.IsNullOrEmpty(group.GroupKey))
+            return;
+
+        var count = group.Children.Count;
+        var ask = MessageBox.Show(
+            this,
+            count > 0
+                ? $"Удалить группу «{group.GroupKey}»?\nПрофили ({count}) останутся в «{UngroupedTitle}»."
+                : $"Удалить пустую группу «{group.GroupKey}»?",
+            "Manta",
+            MessageBoxButton.YesNo,
+            MessageBoxImage.Question);
+        if (ask != MessageBoxResult.Yes)
+            return;
+
+        _profiles.ClearCategory(group.GroupKey);
+        _settings.SessionGroups.RemoveAll(g => string.Equals(g, group.GroupKey, StringComparison.OrdinalIgnoreCase));
+        _settings.ExpandedSessionGroups.RemoveAll(g => string.Equals(g, group.GroupKey, StringComparison.OrdinalIgnoreCase));
+        _settings.Save();
+        RefreshProfiles();
+    }
+
+    private void OpenProfile_Click(object sender, RoutedEventArgs e) => OpenSelectedProfile();
+
+    private void OpenSelectedProfile()
+    {
+        if (SelectedProfile is not ConnectionProfile selected)
+            return;
+        OpenProfileSession(selected, activate: true, persist: true);
+    }
+
+    private void ProfilesTree_OnPreviewMouseLeftButtonDown(object sender, MouseButtonEventArgs e)
+    {
+        _dragStart = e.GetPosition(null);
+        _dragItem = FindTreeItem(e.OriginalSource as DependencyObject);
+    }
+
+    private void ProfilesTree_OnPreviewMouseMove(object sender, System.Windows.Input.MouseEventArgs e)
+    {
+        if (e.LeftButton != MouseButtonState.Pressed || _dragItem is null || _dragItem.IsGroup || _dragItem.Profile is null)
+            return;
+
+        var pos = e.GetPosition(null);
+        if (Math.Abs(pos.X - _dragStart.X) < SystemParameters.MinimumHorizontalDragDistance &&
+            Math.Abs(pos.Y - _dragStart.Y) < SystemParameters.MinimumVerticalDragDistance)
+            return;
+
+        DragDrop.DoDragDrop(ProfilesTree, _dragItem, System.Windows.DragDropEffects.Move);
+        _dragItem = null;
+    }
+
+    private void ProfilesTree_OnDragOver(object sender, System.Windows.DragEventArgs e)
+    {
+        var target = FindTreeItem(e.OriginalSource as DependencyObject);
+        var ok = e.Data.GetDataPresent(typeof(ProfileTreeItem)) &&
+                 target is { IsGroup: true };
+        e.Effects = ok ? System.Windows.DragDropEffects.Move : System.Windows.DragDropEffects.None;
+        e.Handled = true;
+    }
+
+    private void ProfilesTree_OnDrop(object sender, System.Windows.DragEventArgs e)
+    {
+        if (e.Data.GetData(typeof(ProfileTreeItem)) is not ProfileTreeItem dragged || dragged.Profile is null)
+            return;
+
+        var target = FindTreeItem(e.OriginalSource as DependencyObject);
+        if (target is not { IsGroup: true })
+            return;
+
+        var newCat = string.IsNullOrEmpty(target.GroupKey) ? null : target.GroupKey;
+        var profile = dragged.Profile.Clone();
+        if (string.Equals(ProfileRepository.NormalizeCategory(profile.Category), newCat, StringComparison.OrdinalIgnoreCase))
+            return;
+
+        profile.Category = newCat;
+        _profiles.Upsert(profile, password: null, passphrase: null, clearPassword: false, clearPassphrase: false);
+        if (newCat is not null &&
+            !_settings.SessionGroups.Any(g => string.Equals(g, newCat, StringComparison.OrdinalIgnoreCase)))
+        {
+            _settings.SessionGroups.Add(newCat);
+            _settings.Save();
+        }
+
+        RefreshProfiles();
+        e.Handled = true;
+    }
+
+    private static ProfileTreeItem? FindTreeItem(DependencyObject? source)
+    {
+        while (source is not null)
+        {
+            if (source is TreeViewItem { DataContext: ProfileTreeItem item })
+                return item;
+            source = VisualTreeHelper.GetParent(source);
+        }
+
+        return null;
+    }
+
+    private TabItem? FindTabByProfileId(Guid profileId) =>
+        SessionsTabs.Items.OfType<TabItem>()
+            .FirstOrDefault(t => t.Tag is Guid id && id == profileId);
+
+    private bool OpenProfileSession(ConnectionProfile profile, bool activate, bool persist)
+    {
+        try
+        {
+            var existing = FindTabByProfileId(profile.Id);
+            if (existing is not null)
+            {
+                if (activate)
+                    SessionsTabs.SelectedItem = existing;
+                return true;
+            }
+
+            UserControl view = profile.Kind == ConnectionKind.Ssh
+                ? new SshSessionView(profile, _sessions, _knownHosts, _settings)
+                : new RdpSessionView(profile, _secrets, _vault);
+
+            var title = $"{profile.KindLabel}: {profile.DisplayTitle}";
+            var header = new TextBlock
+            {
+                Text = title,
+                Foreground = LiveTabBrush(),
+                VerticalAlignment = VerticalAlignment.Center
+            };
+
+            var tab = new TabItem
+            {
+                Header = header,
+                Content = view,
+                Tag = profile.Id
+            };
+
+            if (view is ISessionLiveStatus live)
+            {
+                live.ConnectionStateChanged += isLive =>
+                    Dispatcher.BeginInvoke(() => ApplyTabLiveState(header, title, isLive));
+                ApplyTabLiveState(header, title, live.IsLive);
+            }
+
+            SessionsTabs.Items.Add(tab);
+            if (activate)
+                SessionsTabs.SelectedItem = tab;
+
+            if (persist)
+                PersistOpenSessions();
+            RefreshStatusBar();
+
+            return true;
+        }
+        catch (Exception ex)
+        {
+            UiErrors.Show("Manta — сессия", $"Не удалось открыть «{profile.DisplayTitle}».", ex, this);
+            return false;
+        }
+    }
+
+    private void ApplyTabLiveState(TextBlock header, string baseTitle, bool isLive)
+    {
+        header.Text = isLive ? baseTitle : "✗ " + baseTitle;
+        header.Foreground = isLive ? LiveTabBrush() : TabDeadBrush;
+        header.FontWeight = isLive ? FontWeights.Normal : FontWeights.SemiBold;
+    }
+
+    private void RestoreOpenSessions()
+    {
+        _restoring = true;
+        try
+        {
+            var ids = _openSessions.ProfileIds;
+            if (ids.Count == 0)
+                return;
+
+            TabItem? selected = null;
+            var opened = new List<Guid>();
+            foreach (var id in ids)
+            {
+                var profile = _profiles.Find(id);
+                if (profile is null)
+                {
+                    AppLog.Warn($"Open session skipped: profile {id:N} not found");
+                    continue;
+                }
+
+                if (!OpenProfileSession(profile, activate: false, persist: false))
+                    continue;
+
+                opened.Add(id);
+                var tab = FindTabByProfileId(id);
+                if (tab is not null && id == _openSessions.SelectedProfileId)
+                    selected = tab;
+            }
+
+            if (selected is not null)
+                SessionsTabs.SelectedItem = selected;
+            else if (SessionsTabs.Items.Count > 0)
+                SessionsTabs.SelectedIndex = SessionsTabs.Items.Count - 1;
+
+            PersistOpenSessions();
+            AppLog.Info($"Restored {opened.Count} open session(s)");
+        }
+        catch (Exception ex)
+        {
+            UiErrors.Show("Manta", "Не удалось восстановить открытые сессии.", ex, this);
+        }
+        finally
+        {
+            _restoring = false;
+        }
+    }
+
+    private void PersistOpenSessions()
+    {
+        if (!_persistReady && !_restoring)
+            return;
+
+        try
+        {
+            var ids = SessionsTabs.Items.OfType<TabItem>()
+                .Select(t => t.Tag)
+                .OfType<Guid>()
+                .ToList();
+            Guid? selected = SessionsTabs.SelectedItem is TabItem { Tag: Guid sid } ? sid : null;
+            _openSessions.SetOpen(ids, selected);
+        }
+        catch (Exception ex)
+        {
+            AppLog.Warn("PersistOpenSessions failed: " + ex.Message);
+        }
+    }
+
+    private void SessionsTabs_OnSelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (_restoring || !_persistReady)
+            return;
+        PersistOpenSessions();
+    }
+
+    private void CloseTabsForProfile(Guid profileId)
+    {
+        foreach (var tab in SessionsTabs.Items.OfType<TabItem>().Where(t => t.Tag is Guid id && id == profileId).ToList())
+            CloseSessionTab(tab, persist: false);
+    }
+
+    private void CloseTab_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is not System.Windows.Controls.Button { Tag: TabItem tab })
+            return;
+        CloseSessionTab(tab, persist: true);
+    }
+
+    private void CloseSessionTab(TabItem tab, bool persist)
+    {
+        if (tab.Content is IDisposable disposable)
+            disposable.Dispose();
+
+        var index = SessionsTabs.Items.IndexOf(tab);
+        SessionsTabs.Items.Remove(tab);
+        if (SessionsTabs.Items.Count > 0)
+            SessionsTabs.SelectedIndex = Math.Max(0, index - 1);
+
+        if (persist)
+            PersistOpenSessions();
+        RefreshStatusBar();
+    }
+
+    private void Settings_Click(object sender, RoutedEventArgs e)
+    {
+        var dlg = new SettingsWindow(_settings, _vault, _profiles, _knownHosts, RefreshProfiles)
+        {
+            Owner = this
+        };
+        dlg.ShowDialog();
+    }
+
+    private void EditAndSave(ConnectionProfile? existing, string? preferredCategory)
+    {
+        try
+        {
+            AppLog.Info(existing is null ? "Add profile clicked" : $"Edit profile {existing.Id}");
+            var categories = _settings.SessionGroups
+                .Concat(_profiles.All.Select(p => p.Category).Where(c => !string.IsNullOrWhiteSpace(c)).Select(c => c!))
+                .Distinct(StringComparer.OrdinalIgnoreCase)
+                .ToList();
+
+            var draft = existing;
+            if (draft is null && !string.IsNullOrWhiteSpace(preferredCategory))
+            {
+                draft = new ConnectionProfile { Category = preferredCategory };
+            }
+
+            var dlg = new ProfileEditWindow(draft, categories, _vault) { Owner = this };
+            if (dlg.ShowDialog() != true)
+                return;
+
+            // Новый профиль из «добавить в группу» мог уже иметь Id — Upsert ок.
+            if (existing is null && draft is not null && draft.Id != Guid.Empty &&
+                _profiles.Find(draft.Id) is null)
+            {
+                // ProfileEdit clones existing; for preferredCategory we passed a new ConnectionProfile with Id.
+            }
+
+            _profiles.Upsert(dlg.Profile, dlg.Password, dlg.Passphrase, dlg.ClearPassword, dlg.ClearPassphrase);
+
+            var cat = ProfileRepository.NormalizeCategory(dlg.Profile.Category);
+            if (cat is not null &&
+                !_settings.SessionGroups.Any(g => string.Equals(g, cat, StringComparison.OrdinalIgnoreCase)))
+            {
+                _settings.SessionGroups.Add(cat);
+                _settings.Save();
+            }
+
+            RefreshProfiles();
+            AppLog.Info($"Profile saved: {dlg.Profile.DisplayTitle}");
+        }
+        catch (Exception ex)
+        {
+            UiErrors.Show("Manta", "Не удалось сохранить профиль.", ex, this);
+        }
+    }
+
+    private void DisposeSessionTabs()
+    {
+        foreach (var item in SessionsTabs.Items.OfType<TabItem>())
+        {
+            if (item.Content is IDisposable contentDisposable)
+                contentDisposable.Dispose();
+        }
+    }
+}

@@ -1,0 +1,94 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8" />
+  <meta http-equiv="Content-Security-Policy"
+        content="default-src 'none'; style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; connect-src https://cdn.jsdelivr.net; font-src 'self' data: https://cdn.jsdelivr.net;" />
+  <title>Manta Terminal</title>
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@xterm/xterm@5.5.0/css/xterm.css" />
+  <style>
+    html, body { margin: 0; height: 100%; background: #1e1e1e; overflow: hidden; }
+    /* Нижний запас: FitAddon часто даёт на 1 ряд больше, чем реально влезает (DPI/WebView2). */
+    #terminal {
+      height: 100%;
+      width: 100%;
+      padding: 2px 4px 10px 4px;
+      box-sizing: border-box;
+      overflow: hidden;
+    }
+    #terminal .xterm { height: 100%; }
+    #terminal .xterm-viewport { overflow-y: hidden !important; }
+  </style>
+</head>
+<body>
+  <div id="terminal"></div>
+  <script src="https://cdn.jsdelivr.net/npm/@xterm/xterm@5.5.0/lib/xterm.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@xterm/addon-fit@0.10.0/lib/addon-fit.js"></script>
+  <script>
+    const term = new Terminal({
+      cursorBlink: true,
+      fontFamily: 'Cascadia Mono, Consolas, Courier New, monospace',
+      fontSize: 14,
+      theme: { background: '#1e1e1e', foreground: '#cccccc' },
+      allowProposedApi: true,
+      scrollback: 5000
+    });
+    const fit = new FitAddon.FitAddon();
+    term.loadAddon(fit);
+    term.open(document.getElementById('terminal'));
+
+    function post(msg) {
+      if (window.chrome && window.chrome.webview) {
+        window.chrome.webview.postMessage(msg);
+      }
+    }
+
+    function notifySize() {
+      post({ type: 'resize', cols: term.cols, rows: term.rows });
+    }
+
+    function safeFit() {
+      fit.fit();
+      try {
+        const parent = document.getElementById('terminal');
+        const screen = term.element && term.element.querySelector('.xterm-screen');
+        if (parent && screen && term.rows > 2) {
+          // Если canvas выше контейнера — убрать один ряд (полустрока под статусбаром).
+          if (screen.clientHeight > parent.clientHeight - 2) {
+            term.resize(term.cols, term.rows - 1);
+          }
+        }
+      } catch (_) { /* ignore */ }
+      notifySize();
+    }
+
+    term.onData(data => post({ type: 'input', data }));
+    term.onResize(() => notifySize());
+    window.addEventListener('resize', () => safeFit());
+
+    function b64ToUint8(b64) {
+      const bin = atob(b64);
+      const out = new Uint8Array(bin.length);
+      for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+      return out;
+    }
+
+    if (window.chrome && window.chrome.webview) {
+      window.chrome.webview.addEventListener('message', event => {
+        const msg = event.data;
+        if (!msg || !msg.type) return;
+        if (msg.type === 'write' && msg.data) {
+          term.write(b64ToUint8(msg.data));
+        } else if (msg.type === 'clear') {
+          term.clear();
+        } else if (msg.type === 'fit') {
+          safeFit();
+        }
+      });
+    }
+
+    safeFit();
+    post({ type: 'ready' });
+  </script>
+</body>
+</html>

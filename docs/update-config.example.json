@@ -1,0 +1,7 @@
+{
+  "ApiBase": "https://git.example.com/api/v1",
+  "Owner": "jdoe",
+  "Repo": "manta",
+  "Username": "jdoe",
+  "Token": "REPLACE_WITH_GITEA_TOKEN_OR_PASSWORD"
+}
