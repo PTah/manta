@@ -3,21 +3,26 @@ using System.Windows.Documents;
 using System.Windows.Media;
 using Microsoft.Win32;
 using Manta.Models;
+using WpfBorder = System.Windows.Controls.Border;
 using WpfButton = System.Windows.Controls.Button;
 using WpfCheckBox = System.Windows.Controls.CheckBox;
 using WpfComboBox = System.Windows.Controls.ComboBox;
 using WpfComboBoxItem = System.Windows.Controls.ComboBoxItem;
+using WpfContentPresenter = System.Windows.Controls.ContentPresenter;
 using WpfControl = System.Windows.Controls.Control;
+using WpfControlTemplate = System.Windows.Controls.ControlTemplate;
 using WpfDataGrid = System.Windows.Controls.DataGrid;
 using WpfGroupBox = System.Windows.Controls.GroupBox;
 using WpfLabel = System.Windows.Controls.Label;
 using WpfListBox = System.Windows.Controls.ListBox;
 using WpfListBoxItem = System.Windows.Controls.ListBoxItem;
 using WpfPasswordBox = System.Windows.Controls.PasswordBox;
+using WpfScrollViewer = System.Windows.Controls.ScrollViewer;
 using WpfStatusBar = System.Windows.Controls.Primitives.StatusBar;
 using WpfTabControl = System.Windows.Controls.TabControl;
 using WpfTextBlock = System.Windows.Controls.TextBlock;
 using WpfTextBox = System.Windows.Controls.TextBox;
+using WpfTrigger = System.Windows.Trigger;
 
 namespace Manta.Services;
 
@@ -168,14 +173,20 @@ public static class ThemeService
             s.Setters.Add(new Setter(WpfLabel.FontSizeProperty, d.FontSizeUi));
         });
 
+        dict["App.ButtonHover"] = B(BlendHex(d.ButtonBg, d.Accent, 0.12));
+        dict["App.ButtonPressed"] = B(BlendHex(d.ButtonBg, d.Accent, 0.22));
+        dict["App.InputHover"] = B(BlendHex(d.Border, d.Accent, 0.35));
+
         dict[typeof(WpfTextBox)] = StyleOf(typeof(WpfTextBox), s =>
         {
             s.Setters.Add(new Setter(WpfControl.BackgroundProperty, dict["App.InputBg"]));
             s.Setters.Add(new Setter(WpfControl.ForegroundProperty, dict["App.InputFg"]));
             s.Setters.Add(new Setter(WpfControl.BorderBrushProperty, dict["App.Border"]));
-            s.Setters.Add(new Setter(WpfControl.PaddingProperty, new Thickness(4)));
+            s.Setters.Add(new Setter(WpfControl.BorderThicknessProperty, new Thickness(1)));
+            s.Setters.Add(new Setter(WpfControl.PaddingProperty, new Thickness(6, 4, 6, 4)));
             s.Setters.Add(new Setter(WpfControl.FontSizeProperty, d.FontSizeInput));
             s.Setters.Add(new Setter(WpfTextBox.CaretBrushProperty, dict["App.InputFg"]));
+            s.Setters.Add(new Setter(WpfControl.TemplateProperty, BuildInputTemplate(typeof(WpfTextBox), dict)));
         });
 
         dict[typeof(WpfPasswordBox)] = StyleOf(typeof(WpfPasswordBox), s =>
@@ -183,9 +194,11 @@ public static class ThemeService
             s.Setters.Add(new Setter(WpfControl.BackgroundProperty, dict["App.InputBg"]));
             s.Setters.Add(new Setter(WpfControl.ForegroundProperty, dict["App.InputFg"]));
             s.Setters.Add(new Setter(WpfControl.BorderBrushProperty, dict["App.Border"]));
-            s.Setters.Add(new Setter(WpfControl.PaddingProperty, new Thickness(4)));
+            s.Setters.Add(new Setter(WpfControl.BorderThicknessProperty, new Thickness(1)));
+            s.Setters.Add(new Setter(WpfControl.PaddingProperty, new Thickness(6, 4, 6, 4)));
             s.Setters.Add(new Setter(WpfControl.FontSizeProperty, d.FontSizeInput));
             s.Setters.Add(new Setter(WpfPasswordBox.CaretBrushProperty, dict["App.InputFg"]));
+            s.Setters.Add(new Setter(WpfControl.TemplateProperty, BuildInputTemplate(typeof(WpfPasswordBox), dict)));
         });
 
         dict[typeof(WpfComboBox)] = StyleOf(typeof(WpfComboBox), s =>
@@ -215,8 +228,11 @@ public static class ThemeService
             s.Setters.Add(new Setter(WpfControl.BackgroundProperty, dict["App.ButtonBg"]));
             s.Setters.Add(new Setter(WpfControl.ForegroundProperty, dict["App.ButtonFg"]));
             s.Setters.Add(new Setter(WpfControl.BorderBrushProperty, dict["App.Border"]));
+            s.Setters.Add(new Setter(WpfControl.BorderThicknessProperty, new Thickness(1)));
             s.Setters.Add(new Setter(WpfControl.PaddingProperty, new Thickness(10, 4, 10, 4)));
             s.Setters.Add(new Setter(WpfControl.FontSizeProperty, d.FontSizeButton));
+            s.Setters.Add(new Setter(WpfControl.CursorProperty, System.Windows.Input.Cursors.Hand));
+            s.Setters.Add(new Setter(WpfControl.TemplateProperty, BuildButtonTemplate(dict)));
         });
 
         dict[typeof(WpfListBox)] = StyleOf(typeof(WpfListBox), s =>
@@ -272,6 +288,88 @@ public static class ThemeService
         var s = new Style(target);
         configure(s);
         return s;
+    }
+
+    private static WpfControlTemplate BuildButtonTemplate(ResourceDictionary dict)
+    {
+        var template = new WpfControlTemplate(typeof(WpfButton));
+        var border = new FrameworkElementFactory(typeof(WpfBorder), "Bd");
+        border.SetValue(WpfBorder.BackgroundProperty, new TemplateBindingExtension(WpfControl.BackgroundProperty));
+        border.SetValue(WpfBorder.BorderBrushProperty, new TemplateBindingExtension(WpfControl.BorderBrushProperty));
+        border.SetValue(WpfBorder.BorderThicknessProperty, new TemplateBindingExtension(WpfControl.BorderThicknessProperty));
+        border.SetValue(WpfBorder.CornerRadiusProperty, new CornerRadius(3));
+        border.SetValue(WpfBorder.SnapsToDevicePixelsProperty, true);
+
+        var content = new FrameworkElementFactory(typeof(WpfContentPresenter));
+        content.SetValue(WpfContentPresenter.HorizontalAlignmentProperty, System.Windows.HorizontalAlignment.Center);
+        content.SetValue(WpfContentPresenter.VerticalAlignmentProperty, VerticalAlignment.Center);
+        content.SetValue(WpfContentPresenter.MarginProperty, new TemplateBindingExtension(WpfControl.PaddingProperty));
+        content.SetValue(WpfContentPresenter.RecognizesAccessKeyProperty, true);
+        border.AppendChild(content);
+        template.VisualTree = border;
+
+        template.Triggers.Add(HoverTrigger(dict["App.ButtonHover"] as Brush));
+        template.Triggers.Add(PressedTrigger(dict["App.ButtonPressed"] as Brush));
+        template.Triggers.Add(DisabledTrigger(dict["App.FgDim"] as Brush));
+        return template;
+    }
+
+    private static WpfControlTemplate BuildInputTemplate(Type target, ResourceDictionary dict)
+    {
+        var template = new WpfControlTemplate(target);
+        var border = new FrameworkElementFactory(typeof(WpfBorder), "Bd");
+        border.SetValue(WpfBorder.BackgroundProperty, new TemplateBindingExtension(WpfControl.BackgroundProperty));
+        border.SetValue(WpfBorder.BorderBrushProperty, new TemplateBindingExtension(WpfControl.BorderBrushProperty));
+        border.SetValue(WpfBorder.BorderThicknessProperty, new TemplateBindingExtension(WpfControl.BorderThicknessProperty));
+        border.SetValue(WpfBorder.CornerRadiusProperty, new CornerRadius(3));
+        border.SetValue(WpfBorder.SnapsToDevicePixelsProperty, true);
+
+        var host = new FrameworkElementFactory(typeof(WpfScrollViewer), "PART_ContentHost");
+        host.SetValue(FrameworkElement.MarginProperty, new TemplateBindingExtension(WpfControl.PaddingProperty));
+        border.AppendChild(host);
+
+        template.VisualTree = border;
+        var focus = new WpfTrigger { Property = UIElement.IsKeyboardFocusedProperty, Value = true };
+        focus.Setters.Add(new Setter(WpfBorder.BorderBrushProperty, dict["App.Accent"], "Bd"));
+        template.Triggers.Add(focus);
+        var hover = new WpfTrigger { Property = UIElement.IsMouseOverProperty, Value = true };
+        hover.Setters.Add(new Setter(WpfBorder.BorderBrushProperty, dict["App.InputHover"], "Bd"));
+        template.Triggers.Add(hover);
+        return template;
+    }
+
+    private static WpfTrigger HoverTrigger(Brush? brush)
+    {
+        var t = new WpfTrigger { Property = UIElement.IsMouseOverProperty, Value = true };
+        if (brush is not null)
+            t.Setters.Add(new Setter(WpfBorder.BackgroundProperty, brush, "Bd"));
+        return t;
+    }
+
+    private static WpfTrigger PressedTrigger(Brush? brush)
+    {
+        var t = new WpfTrigger { Property = System.Windows.Controls.Primitives.ButtonBase.IsPressedProperty, Value = true };
+        if (brush is not null)
+            t.Setters.Add(new Setter(WpfBorder.BackgroundProperty, brush, "Bd"));
+        return t;
+    }
+
+    private static WpfTrigger DisabledTrigger(Brush? brush)
+    {
+        var t = new WpfTrigger { Property = UIElement.IsEnabledProperty, Value = false };
+        if (brush is not null)
+            t.Setters.Add(new Setter(WpfControl.ForegroundProperty, brush));
+        t.Setters.Add(new Setter(UIElement.OpacityProperty, 0.55));
+        return t;
+    }
+
+    private static string BlendHex(string a, string b, double amount)
+    {
+        amount = Math.Clamp(amount, 0, 1);
+        var ca = (Color)ColorConverter.ConvertFromString(NormalizeHex(a));
+        var cb = (Color)ColorConverter.ConvertFromString(NormalizeHex(b));
+        byte Mix(byte x, byte y) => (byte)Math.Round(x + (y - x) * amount);
+        return $"#{Mix(ca.R, cb.R):X2}{Mix(ca.G, cb.G):X2}{Mix(ca.B, cb.B):X2}";
     }
 
     private static string NormalizeHex(string hex)

@@ -71,6 +71,29 @@
                     </StackPanel>
                 </GroupBox>
 
+                <GroupBox Header="Импорт MobaXterm" Padding="10" Margin="0,0,0,12">
+                    <StackPanel>
+                        <TextBlock TextWrapping="Wrap"
+                                   Margin="0,0,0,8"
+                                   Foreground="{DynamicResource App.FgMuted}"
+                                   Text="Файл .mxtsessions (экспорт сессий) или MobaXterm.ini. Импортируются SSH и RDP: имя, хост, порт, пользователь, путь к ключу, папки. Пароли не переносятся." />
+
+                        <TextBlock Text="Файл" Margin="0,0,0,4" />
+                        <DockPanel Margin="0,0,0,8">
+                            <Button DockPanel.Dock="Right" Content="…" Width="32" Margin="6,0,0,0" Click="BrowseMobaFile_Click" />
+                            <TextBox x:Name="MobaFileBox" />
+                        </DockPanel>
+
+                        <StackPanel Orientation="Horizontal">
+                            <Button Content="Импортировать" Width="130" Margin="0,0,8,0" Click="ImportMoba_Click" />
+                            <TextBlock x:Name="MobaImportStatus"
+                                       VerticalAlignment="Center"
+                                       Foreground="{DynamicResource App.FgDim}"
+                                       TextWrapping="Wrap" />
+                        </StackPanel>
+                    </StackPanel>
+                </GroupBox>
+
                 <GroupBox Header="Хранилище логинов и паролей (DPAPI)" Padding="10" Margin="0,0,0,12">
                     <DockPanel MinHeight="160">
                         <TextBlock DockPanel.Dock="Top"

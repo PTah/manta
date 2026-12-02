@@ -3,6 +3,7 @@ using System.Windows.Controls;
 using System.Windows.Input;
 using Manta.Models;
 using Manta.Services;
+using Manta.Services.Import;
 using Manta.Services.Ssh;
 using Manta.Services.Update;
 
@@ -246,6 +247,61 @@ public partial class SettingsWindow : Window
         catch (Exception ex)
         {
             AppLog.Error("SSH import failed", ex);
+            MessageBox.Show(this, ex.Message, "Manta", MessageBoxButton.OK, MessageBoxImage.Error);
+        }
+    }
+
+    private void BrowseMobaFile_Click(object sender, RoutedEventArgs e)
+    {
+        var dlg = new Microsoft.Win32.OpenFileDialog
+        {
+            Title = "MobaXterm — сессии",
+            Filter = "MobaXterm sessions|*.mxtsessions;*.ini|Все файлы|*.*",
+            CheckFileExists = true
+        };
+        var appData = Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData);
+        var mobaDir = Path.Combine(appData, "MobaXterm");
+        if (Directory.Exists(mobaDir))
+            dlg.InitialDirectory = mobaDir;
+
+        if (dlg.ShowDialog(this) == true)
+            MobaFileBox.Text = dlg.FileName;
+    }
+
+    private void ImportMoba_Click(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            var path = MobaFileBox.Text.Trim().Trim('"');
+            if (string.IsNullOrWhiteSpace(path) || !File.Exists(path))
+            {
+                MessageBox.Show(this, "Укажите существующий файл .mxtsessions или MobaXterm.ini.", "Manta",
+                    MessageBoxButton.OK, MessageBoxImage.Warning);
+                return;
+            }
+
+            var result = MobaSessionsImporter.Import(path, _profiles, _settings);
+            _onProfilesChanged?.Invoke();
+
+            MobaImportStatus.Text =
+                $"найдено {result.Found}, добавлено {result.Added}, дубликаты {result.SkippedDuplicate}, прочие типы {result.SkippedUnsupported}";
+
+            MessageBox.Show(
+                this,
+                $"Импорт из:\n{result.SourcePath}\n\n" +
+                $"Сессий в файле: {result.Found}\n" +
+                $"Добавлено профилей: {result.Added}\n" +
+                $"Пропущено (уже есть): {result.SkippedDuplicate}\n" +
+                $"Пропущено (не SSH/RDP): {result.SkippedUnsupported}\n" +
+                $"Новых групп: {result.GroupsAdded}\n\n" +
+                "Пароли MobaXterm не импортируются — введите при первом подключении.",
+                "Manta — импорт MobaXterm",
+                MessageBoxButton.OK,
+                MessageBoxImage.Information);
+        }
+        catch (Exception ex)
+        {
+            AppLog.Error("MobaXterm import failed", ex);
             MessageBox.Show(this, ex.Message, "Manta", MessageBoxButton.OK, MessageBoxImage.Error);
         }
     }

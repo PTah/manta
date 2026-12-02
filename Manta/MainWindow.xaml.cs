@@ -154,7 +154,17 @@ public partial class MainWindow : Window
 
         ProfilesTree.ItemsSource = null;
         ProfilesTree.ItemsSource = roots;
-        StatusText.Text = $"{AppEdition.Label} · профилей: {all.Count} · групп: {groupNames.Count} · {AppPaths.Root}";
+        RefreshStatusBar(all.Count, groupNames.Count);
+    }
+
+    private void RefreshStatusBar(int? profileCount = null, int? groupCount = null)
+    {
+        var profiles = profileCount ?? _profiles.All.Count;
+        var groups = groupCount ?? _settings.SessionGroups.Count;
+        var open = SessionsTabs.Items.Count;
+        StatusText.Text = open > 0
+            ? $"{AppEdition.Label} · открыто сессий: {open} · профилей: {profiles} · групп: {groups}"
+            : $"{AppEdition.Label} · готово · профилей: {profiles} · групп: {groups}";
     }
 
     private static ProfileTreeItem ToProfileNode(ConnectionProfile p) => new()
@@ -469,6 +479,7 @@ public partial class MainWindow : Window
 
             if (persist)
                 PersistOpenSessions();
+            RefreshStatusBar();
 
             return true;
         }
@@ -585,6 +596,7 @@ public partial class MainWindow : Window
 
         if (persist)
             PersistOpenSessions();
+        RefreshStatusBar();
     }
 
     private void Settings_Click(object sender, RoutedEventArgs e)

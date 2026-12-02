@@ -9,7 +9,7 @@
     <DockPanel>
         <StatusBar DockPanel.Dock="Bottom">
             <StatusBarItem>
-                <TextBlock x:Name="StatusText" Text="MVP: этапы 1–5" />
+                <TextBlock x:Name="StatusText" Text="Готово" />
             </StatusBarItem>
         </StatusBar>
 
@@ -20,65 +20,94 @@
                 <ColumnDefinition Width="*" MinWidth="200" />
             </Grid.ColumnDefinitions>
 
-            <DockPanel Grid.Column="0" Margin="8">
-                <TextBlock DockPanel.Dock="Top"
-                           Text="Сессии"
-                           FontSize="16"
-                           FontWeight="SemiBold"
-                           Margin="0,0,0,8" />
+            <Border Grid.Column="0"
+                    Background="{DynamicResource App.BgAlt}"
+                    BorderBrush="{DynamicResource App.Border}"
+                    BorderThickness="0,0,1,0">
+                <DockPanel Margin="10,10,10,10">
+                    <DockPanel DockPanel.Dock="Top" Margin="0,0,0,8" LastChildFill="False">
+                        <TextBlock Text="Сессии"
+                                   FontSize="15"
+                                   FontWeight="SemiBold"
+                                   VerticalAlignment="Center" />
+                        <StackPanel DockPanel.Dock="Right"
+                                    Orientation="Horizontal"
+                                    HorizontalAlignment="Right">
+                            <Button Content="+"
+                                    Width="28"
+                                    Height="28"
+                                    Padding="0"
+                                    Margin="0,0,4,0"
+                                    ToolTip="Добавить профиль"
+                                    Click="AddProfile_Click" />
+                            <Button Content="⚙"
+                                    Width="28"
+                                    Height="28"
+                                    Padding="0"
+                                    ToolTip="Настройки"
+                                    Click="Settings_Click" />
+                        </StackPanel>
+                    </DockPanel>
 
-                <Button DockPanel.Dock="Bottom"
-                        Content="Настройки"
-                        Click="Settings_Click"
-                        HorizontalAlignment="Stretch"
-                        Margin="0,8,0,0" />
-
-                <TreeView x:Name="ProfilesTree"
-                          BorderThickness="0"
-                          Background="Transparent"
-                          AllowDrop="True"
-                          MouseDoubleClick="ProfilesTree_OnMouseDoubleClick"
-                          KeyDown="ProfilesTree_OnKeyDown"
-                          PreviewMouseLeftButtonDown="ProfilesTree_OnPreviewMouseLeftButtonDown"
-                          PreviewMouseMove="ProfilesTree_OnPreviewMouseMove"
-                          DragOver="ProfilesTree_OnDragOver"
-                          Drop="ProfilesTree_OnDrop"
-                          ContextMenuOpening="ProfilesTree_OnContextMenuOpening">
-                    <TreeView.Resources>
-                        <HierarchicalDataTemplate DataType="{x:Type models:ProfileTreeItem}"
-                                                  ItemsSource="{Binding Children}">
-                            <StackPanel Orientation="Horizontal">
-                                <Image Source="{Binding Icon}" Width="16" Height="16" Margin="0,0,6,0"
-                                       Stretch="Uniform" RenderOptions.BitmapScalingMode="HighQuality" />
-                                <TextBlock Text="{Binding Title}" FontWeight="{Binding TitleFontWeight}"
-                                           VerticalAlignment="Center" />
-                            </StackPanel>
-                        </HierarchicalDataTemplate>
-                    </TreeView.Resources>
-                    <TreeView.ItemContainerStyle>
-                        <Style TargetType="TreeViewItem">
-                            <Setter Property="IsExpanded" Value="{Binding IsExpanded, Mode=TwoWay}" />
-                            <Setter Property="Padding" Value="2,2" />
-                            <Setter Property="Foreground" Value="{DynamicResource App.Fg}" />
-                            <EventSetter Event="Expanded" Handler="ProfilesTree_OnExpanded" />
-                            <EventSetter Event="Collapsed" Handler="ProfilesTree_OnCollapsed" />
-                        </Style>
-                    </TreeView.ItemContainerStyle>
-                    <TreeView.ContextMenu>
-                        <ContextMenu>
-                            <MenuItem x:Name="CtxOpen" Header="Открыть" Click="OpenProfile_Click" InputGestureText="Enter" />
-                            <MenuItem x:Name="CtxEdit" Header="Изменить…" Click="EditProfile_Click" />
-                            <MenuItem x:Name="CtxDelete" Header="Удалить…" Click="DeleteProfile_Click" />
-                            <Separator />
-                            <MenuItem x:Name="CtxAddInGroup" Header="Добавить профиль в группу…" Click="AddProfileInGroup_Click" />
-                            <MenuItem Header="Добавить профиль…" Click="AddProfile_Click" />
-                            <MenuItem Header="Новая группа…" Click="AddGroup_Click" />
-                            <MenuItem x:Name="CtxRenameGroup" Header="Переименовать группу…" Click="RenameGroup_Click" />
-                            <MenuItem x:Name="CtxDeleteGroup" Header="Удалить группу…" Click="DeleteGroup_Click" />
-                        </ContextMenu>
-                    </TreeView.ContextMenu>
-                </TreeView>
-            </DockPanel>
+                    <TreeView x:Name="ProfilesTree"
+                              BorderThickness="0"
+                              Background="Transparent"
+                              Padding="0"
+                              AllowDrop="True"
+                              MouseDoubleClick="ProfilesTree_OnMouseDoubleClick"
+                              KeyDown="ProfilesTree_OnKeyDown"
+                              PreviewMouseLeftButtonDown="ProfilesTree_OnPreviewMouseLeftButtonDown"
+                              PreviewMouseMove="ProfilesTree_OnPreviewMouseMove"
+                              DragOver="ProfilesTree_OnDragOver"
+                              Drop="ProfilesTree_OnDrop"
+                              ContextMenuOpening="ProfilesTree_OnContextMenuOpening">
+                        <TreeView.Resources>
+                            <HierarchicalDataTemplate DataType="{x:Type models:ProfileTreeItem}"
+                                                      ItemsSource="{Binding Children}">
+                                <StackPanel Orientation="Horizontal" Margin="0,1">
+                                    <Image Source="{Binding Icon}" Width="16" Height="16" Margin="0,0,6,0"
+                                           Stretch="Uniform" RenderOptions.BitmapScalingMode="HighQuality" />
+                                    <TextBlock Text="{Binding Title}" FontWeight="{Binding TitleFontWeight}"
+                                               VerticalAlignment="Center" />
+                                </StackPanel>
+                            </HierarchicalDataTemplate>
+                        </TreeView.Resources>
+                        <TreeView.ItemContainerStyle>
+                            <Style TargetType="TreeViewItem">
+                                <Setter Property="IsExpanded" Value="{Binding IsExpanded, Mode=TwoWay}" />
+                                <Setter Property="Padding" Value="2,1" />
+                                <Setter Property="Margin" Value="0,0,0,1" />
+                                <Setter Property="Foreground" Value="{DynamicResource App.Fg}" />
+                                <Setter Property="Background" Value="Transparent" />
+                                <EventSetter Event="Expanded" Handler="ProfilesTree_OnExpanded" />
+                                <EventSetter Event="Collapsed" Handler="ProfilesTree_OnCollapsed" />
+                                <Style.Triggers>
+                                    <Trigger Property="IsMouseOver" Value="True">
+                                        <Setter Property="Background" Value="{DynamicResource App.BgElevated}" />
+                                    </Trigger>
+                                    <Trigger Property="IsSelected" Value="True">
+                                        <Setter Property="Background" Value="{DynamicResource App.BgElevated}" />
+                                        <Setter Property="Foreground" Value="{DynamicResource App.Accent}" />
+                                    </Trigger>
+                                </Style.Triggers>
+                            </Style>
+                        </TreeView.ItemContainerStyle>
+                        <TreeView.ContextMenu>
+                            <ContextMenu>
+                                <MenuItem x:Name="CtxOpen" Header="Открыть" Click="OpenProfile_Click" InputGestureText="Enter" />
+                                <MenuItem x:Name="CtxEdit" Header="Изменить…" Click="EditProfile_Click" />
+                                <MenuItem x:Name="CtxDelete" Header="Удалить…" Click="DeleteProfile_Click" />
+                                <Separator />
+                                <MenuItem x:Name="CtxAddInGroup" Header="Добавить профиль в группу…" Click="AddProfileInGroup_Click" />
+                                <MenuItem Header="Добавить профиль…" Click="AddProfile_Click" />
+                                <MenuItem Header="Новая группа…" Click="AddGroup_Click" />
+                                <MenuItem x:Name="CtxRenameGroup" Header="Переименовать группу…" Click="RenameGroup_Click" />
+                                <MenuItem x:Name="CtxDeleteGroup" Header="Удалить группу…" Click="DeleteGroup_Click" />
+                            </ContextMenu>
+                        </TreeView.ContextMenu>
+                    </TreeView>
+                </DockPanel>
+            </Border>
 
             <GridSplitter Grid.Column="1"
                           Width="4"
@@ -88,7 +117,7 @@
 
             <TabControl x:Name="SessionsTabs"
                         Grid.Column="2"
-                        Margin="8"
+                        Margin="8,6,8,8"
                         SelectionChanged="SessionsTabs_OnSelectionChanged">
                 <TabControl.Resources>
                     <Style TargetType="TabItem">
@@ -98,13 +127,15 @@
                                     <Border x:Name="Bd"
                                             Background="{DynamicResource App.BgElevated}"
                                             BorderBrush="{DynamicResource App.Border}"
-                                            BorderThickness="1"
-                                            Margin="0,0,2,0"
-                                            Padding="8,4">
+                                            BorderThickness="1,1,1,0"
+                                            Margin="0,0,3,0"
+                                            Padding="10,5"
+                                            CornerRadius="4,4,0,0"
+                                            SnapsToDevicePixels="True">
                                         <DockPanel>
                                             <Button DockPanel.Dock="Right"
                                                     Content="×"
-                                                    Width="18" Height="18"
+                                                    Width="16" Height="16"
                                                     Margin="8,0,0,0"
                                                     Padding="0"
                                                     Background="Transparent"
@@ -112,14 +143,20 @@
                                                     BorderThickness="0"
                                                     Cursor="Hand"
                                                     Click="CloseTab_Click"
-                                                    Tag="{Binding RelativeSource={RelativeSource TemplatedParent}}" />
-                                            <ContentPresenter ContentSource="Header" RecognizesAccessKey="True" />
+                                                    Tag="{Binding RelativeSource={RelativeSource TemplatedParent}}"
+                                                    ToolTip="Закрыть" />
+                                            <ContentPresenter ContentSource="Header" RecognizesAccessKey="True"
+                                                              VerticalAlignment="Center" />
                                         </DockPanel>
                                     </Border>
                                     <ControlTemplate.Triggers>
                                         <Trigger Property="IsSelected" Value="True">
                                             <Setter TargetName="Bd" Property="Background" Value="{DynamicResource App.Bg}" />
                                             <Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource App.Accent}" />
+                                            <Setter TargetName="Bd" Property="BorderThickness" Value="1,1,1,0" />
+                                        </Trigger>
+                                        <Trigger Property="IsMouseOver" Value="True">
+                                            <Setter TargetName="Bd" Property="Background" Value="{DynamicResource App.Bg}" />
                                         </Trigger>
                                     </ControlTemplate.Triggers>
                                 </ControlTemplate>

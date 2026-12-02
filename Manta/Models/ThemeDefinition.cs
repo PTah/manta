@@ -59,18 +59,18 @@ public sealed class ThemeDefinition
         Id = "builtin-light",
         Name = "Светлая",
         IsBuiltIn = true,
-        Bg = "#F3F3F3",
+        Bg = "#EEF0F3",
         BgAlt = "#FFFFFF",
-        BgElevated = "#E8E8E8",
-        Border = "#C8C8C8",
-        Fg = "#1A1A1A",
-        FgMuted = "#4A4A4A",
-        FgDim = "#5A5A5A",
-        Accent = "#0078D4",
+        BgElevated = "#E4E7EC",
+        Border = "#C5CAD3",
+        Fg = "#1A1D21",
+        FgMuted = "#4B5563",
+        FgDim = "#6B7280",
+        Accent = "#0A84FF",
         InputBg = "#FFFFFF",
-        InputFg = "#1A1A1A",
-        ButtonBg = "#E5E5E5",
-        ButtonFg = "#1A1A1A"
+        InputFg = "#1A1D21",
+        ButtonBg = "#E8EBF0",
+        ButtonFg = "#1A1D21"
     };
 
     public static ThemeDefinition CreateNight() => new()
@@ -78,17 +78,17 @@ public sealed class ThemeDefinition
         Id = "builtin-night",
         Name = "Ночная",
         IsBuiltIn = true,
-        Bg = "#1E1E1E",
-        BgAlt = "#252526",
-        BgElevated = "#2D2D30",
-        Border = "#3E3E42",
-        Fg = "#E8E8E8",
-        FgMuted = "#B0B0B0",
-        FgDim = "#9A9A9A",
-        Accent = "#007ACC",
-        InputBg = "#3C3C3C",
-        InputFg = "#F0F0F0",
-        ButtonBg = "#3E3E42",
-        ButtonFg = "#F0F0F0"
+        Bg = "#16181D",
+        BgAlt = "#1C1F26",
+        BgElevated = "#252A33",
+        Border = "#3A4150",
+        Fg = "#E8ECF1",
+        FgMuted = "#A8B0BD",
+        FgDim = "#7E8796",
+        Accent = "#3B9EFF",
+        InputBg = "#2A303A",
+        InputFg = "#F2F5F8",
+        ButtonBg = "#2E3440",
+        ButtonFg = "#F2F5F8"
     };
 }
