@@ -2,10 +2,10 @@
 
 Менеджер терминальных сессий RDP / SSH / SFTP для Windows.
 
-Версия документа: 0.2.0  
-Дата: 2026-12-01  
-Платформа: Windows 10/11, .NET 8/9, C#, WPF  
-Статус MVP: этапы 0–5 реализованы в коде (v0.6.0)
+Версия документа: 0.3.0  
+Дата: 2026-12-11  
+Платформа: Windows 10/11, .NET 8, C#, WPF  
+Статус: MVP (этапы 0–5) в коде с v0.6+; post-MVP P0 — с v0.11.0
 
 ---
 
@@ -19,6 +19,8 @@
 
 Целевая ОС — **только Windows**. Кроссплатформенность (Avalonia и т.п.) **не требуется**.
 
+Ориентиры UX (идеи, не код): MobaXterm, Yami Terminal, QUASAR Terminal — см. `docs/notes-yami-terminal.md`, `docs/notes-quasar.md`.
+
 ---
 
 ## 2. Границы и решения по архитектуре
@@ -27,12 +29,12 @@
 
 | Область | Решение |
 |--------|---------|
-| UI | **WPF** (.NET 8/9) |
-| Дизайн | **WPF-UI** (lepoco) или MahApps.Metro — тёмная тема, вкладки сессий |
-| SSH / SFTP | **SSH.NET** (актуальный пакет 2024+, современные алгоритмы) |
+| UI | **WPF** (.NET 8) |
+| Дизайн | Кастомные темы (`ThemeService`); тёмная/светлая/системная |
+| SSH / SFTP | **SSH.NET** (актуальный пакет, современные алгоритмы) |
 | Терминал | **WebView2 + xterm.js** (байты `ShellStream` ↔ xterm) |
 | RDP | COM **MSTSCLib** (`mstscax.dll`) внутри **WindowsFormsHost** |
-| Секреты | **DPAPI** (`ProtectedData`, Scope = CurrentUser) |
+| Секреты | **DPAPI** (`ProtectedData`, Scope = CurrentUser) + vault |
 | Язык кода | C# |
 
 ### 2.2. Отклонено для основной линии
@@ -40,23 +42,38 @@
 | Подход | Почему |
 |--------|--------|
 | Avalonia + RDP | Нестабильная интеграция с системным RDP ActiveX |
-| Встраивание **PuTTY.exe** через `SetParent` | Чужой `.exe`, хрупкий WinAPI-мост, дублирование SSH-стека |
+| Встраивание **PuTTY.exe** через `SetParent` | Чужой `.exe`, хрупкий WinAPI-мост |
 | Хранение паролей в открытом JSON/XML | Неприемлемо по безопасности |
-| Отдельный сторонний терминал как процесс | Теряется единый UX вкладок и фокуса |
-
-> Историческая идея «PuTTY + SetParent» **не входит в MVP и не является целевой архитектурой**. При необходимости может рассматриваться только как экспериментальный плагин вне основной ветки.
+| Отдельный сторонний терминал как процесс | Теряется единый UX вкладок |
+| Переписывание на Rust/egui «как Quasar» | Стек Manta — WPF; берём UX-идеи, не runtime |
 
 ---
 
-## 3. Пользовательские сценарии (MVP)
+## 3. Пользовательские сценарии
 
-1. Создать профиль подключения (RDP или SSH) с хостом, портом, логином, паролем/ключом.
-2. Открыть сессию во вкладке; несколько вкладок одновременно.
-3. **SSH**: полноценный терминал (`vim`, `htop`, `mc`, 256 цветов, resize).
-4. **SFTP** в той же SSH-сессии: дерево/таблица файлов, upload/download, навигация.
-5. **RDP**: полноэкранный/оконный remote desktop во вкладке, disconnect/reconnect.
-6. Сохранить профили локально; пароли только в зашифрованном виде (DPAPI).
-7. Быстрый поиск по списку хостов / избранное.
+### 3.1. MVP (реализовано)
+
+1. Профиль подключения (RDP или SSH): хост, порт, логин, пароль/ключ / vault.
+2. Несколько вкладок сессий одновременно.
+3. **SSH**: терминал (`vim`, `htop`, `mc`, 256 цветов, resize).
+4. **SFTP** в той же сессии: список, upload/download, DnD файлов.
+5. **RDP** во вкладке; disconnect/reconnect.
+6. Пароли только DPAPI; known_hosts с предупреждением при смене ключа.
+7. Группы профилей, темы, импорт `~/.ssh/config` и MobaXterm, самообновление.
+
+### 3.2. Post-MVP P0 (v0.11)
+
+8. SSH keepalive и опциональный авто-reconnect после обрыва.
+9. SFTP: mkdir, rename, delete; прогресс передачи; upload через `.part` → rename.
+10. Синхронизация cwd: проводник ↔ терминал (OSC 7 + `cd` при навигации в SFTP).
+
+### 3.3. Далее (P1+)
+
+11. Jump host / ProxyJump, SOCKS5/HTTP proxy.
+12. Один TCP: SFTP-канал на том же `SshClient`.
+13. Вставка пароля из vault в терминал; поиск профилей; журнал ошибок.
+14. Broadcast / макросы / port-forward / локальная вкладка shell.
+15. **AI-панель** во вкладке SSH (см. §16).
 
 ---
 
@@ -64,64 +81,68 @@
 
 ### 4.1. Общие
 
-- FR-01. Вкладки сессий (закрытие, переименование, индикатор состояния: connecting / online / error / closed).
-- FR-02. Единый список профилей (группы/папки опционально в v1.1).
-- FR-03. Журнал последних ошибок подключения (без паролей).
+- FR-01. Вкладки сессий (закрытие, переименование, индикатор: connecting / online / error / closed).
+- FR-02. Список профилей с группами.
+- FR-03. Журнал ошибок подключения (без паролей) — усилить в P1.
 - FR-04. Локализация UI: русский (по умолчанию); английский — позже.
 
 ### 4.2. SSH
 
-- FR-SSH-01. Подключение по паролю и по private key (OpenSSH PEM/ppk через конвертацию или нативный формат SSH.NET).
-- FR-SSH-02. `CreateShellStream("xterm-256color", cols, rows, width, height, bufferSize)`.
-- FR-SSH-03. Двунаправленный обмен байтами с xterm.js; обработка resize (PTY cols/rows).
-- FR-SSH-04. Keep-alive / reconnect (настраиваемо).
-- FR-SSH-05. Копирование/вставка через буфер обмена Windows.
+- FR-SSH-01. Пароль и private key (OpenSSH / SSH.NET).
+- FR-SSH-02. `CreateShellStream("xterm-256color", …)`.
+- FR-SSH-03. Байты ↔ xterm.js; resize PTY.
+- FR-SSH-04. **Keep-alive** (по умолчанию 20 с, настраиваемо) и **Reconnect** (кнопка + опция авто).
+- FR-SSH-05. Буфер обмена Windows.
+- FR-SSH-06. (P0) Сообщать UI о смене cwd через OSC 7 (`file://…`).
 
 ### 4.3. SFTP
 
-- FR-SFTP-01. Параллельный `SftpClient` с теми же credentials, что у `SshClient`.
-- FR-SFTP-02. `ListDirectory`, переход по каталогам, refresh.
-- FR-SFTP-03. Асинхронные `DownloadFile` / `UploadFile` с прогрессом.
-- FR-SFTP-04. Создание каталога, удаление, переименование (минимум для MVP).
-- FR-SFTP-05. Drag-and-drop с локального Explorer — желательно в v1.1.
+- FR-SFTP-01. Параллельный `SftpClient` с теми же credentials (позже — канал на одном TCP).
+- FR-SFTP-02. `ListDirectory`, навигация, refresh.
+- FR-SFTP-03. `Download` / `Upload` с прогрессом в статусной строке.
+- FR-SFTP-04. **mkdir, rename, delete** (файл и пустой/непустой каталог по возможности).
+- FR-SFTP-05. DnD с локального Explorer (файлы; папки — позже).
+- FR-SFTP-06. (P0) Upload: писать `name.part`, затем rename в `name`.
+- FR-SFTP-07. (P0) Опция sync: смена каталога в проводнике → `cd` в shell; OSC 7 → обновление проводника.
 
 ### 4.4. RDP
 
-- FR-RDP-01. Хост, порт, пользователь, пароль, домен; опции: полноэкран / размер / clipboard / redirect drives (по возможности MSTSC).
-- FR-RDP-02. Встраивание ActiveX через `WindowsFormsHost`.
-- FR-RDP-03. Disconnect / reconnect без уничтожения вкладки профиля.
-- FR-RDP-04. Учёт **airspace issue**: меню/диалоги не должны «прятаться» под RDP; модалки — вне области ActiveX или с временным скрытием host.
+- FR-RDP-01. Хост, порт, пользователь, пароль, домен; clipboard / drives.
+- FR-RDP-02. ActiveX через `WindowsFormsHost`.
+- FR-RDP-03. Disconnect / reconnect без уничтожения вкладки.
+- FR-RDP-04. Airspace: модалки вне ActiveX или временное скрытие host.
 
 ### 4.5. Безопасность
 
-- FR-SEC-01. Пароли и passphrase ключей — только DPAPI (`ProtectedData`).
-- FR-SEC-02. В логах и crash-dump нет plaintext-секретов.
-- FR-SEC-03. Файлы профилей в `%LocalAppData%\Manta\` (или аналог), не в git.
-- FR-SEC-04. SSH host key verification: known_hosts + предупреждение при смене ключа.
+- FR-SEC-01. Пароли и passphrase — только DPAPI.
+- FR-SEC-02. В логах нет plaintext-секретов.
+- FR-SEC-03. Данные в `%LocalAppData%\Manta\` или `{app}\data` (portable).
+- FR-SEC-04. known_hosts + предупреждение при смене ключа.
+- FR-SEC-05. (AI) Секреты не уходят в промпт; см. §16.
 
 ---
 
 ## 5. Нефункциональные требования
 
-- NFR-01. Старт UI &lt; 3 с на типичном ПК (холодный старт без сессий).
-- NFR-02. Терминал: без заметных лагов при обычном выводе; псевдографика корректна.
-- NFR-03. Сборка: один `.sln`, CI позже; целевой RID `win-x64`.
-- NFR-04. Код: async/await, отмена через `CancellationToken`, без блокировки UI-потока.
-- NFR-05. Архитектура: слои UI / Application / Infrastructure; без бизнес-логики в code-behind сверх минимума.
+- NFR-01. Старт UI &lt; 3 с (холодный старт без сессий).
+- NFR-02. Терминал без заметных лагов; псевдографика корректна.
+- NFR-03. Сборка: один `.sln`; RID `win-x64`.
+- NFR-04. async/await, `CancellationToken`, UI-поток не блокировать.
+- NFR-05. Слои UI / Services / Infrastructure.
 
 ---
 
-## 6. Стек технологий (NuGet / системные)
+## 6. Стек
 
 | Компонент | Пакет / компонент |
 |-----------|-------------------|
-| UI | WPF, WPF-UI |
-| Мост WinForms | `UseWindowsForms=true`, `WindowsFormsIntegration` |
-| RDP | MSTSCLib / `mstscax.dll` (системный) |
-| SSH/SFTP | SSH.NET 2024+ |
-| Терминал | Microsoft.Web.WebView2 + локальный xterm.js |
-| Секреты | System.Security.Cryptography.ProtectedData |
-| Runtime | .NET 8 (LTS) или .NET 9 |
+| UI | WPF |
+| Мост WinForms | `UseWindowsForms=true` |
+| RDP | `mstscax.dll` |
+| SSH/SFTP | SSH.NET |
+| Терминал | WebView2 + xterm.js |
+| Секреты | ProtectedData |
+| Runtime | .NET 8 LTS |
 
 ---
 
@@ -130,140 +151,172 @@
 ### 7.1. Слои
 
 ```
-Manta.App (WPF)
-  ├─ Views / ViewModels (вкладки, профили, SFTP pane)
-  ├─ Services (SessionManager, CredentialStore, Theme)
+Manta (WPF)
+  ├─ Views / Sessions / Terminal
+  ├─ Services (profiles, vault, update, theme, settings)
   └─ Infrastructure
-       ├─ Ssh/ (SshClient, ShellStream bridge, SftpClient)
-       ├─ Rdp/ (MsRdpClient host wrapper)
-       └─ Terminal/ (WebView2 + xterm.js host page)
+       ├─ Ssh/ServerSession
+       ├─ Rdp/RdpControl
+       └─ (позже) Ai/ — клиент OpenAI-compatible
 ```
 
-### 7.2. ServerSession (SSH + SFTP)
+### 7.2. ServerSession
 
-Класс `ServerSession` владеет двумя клиентами:
+1. `SshClient` → `ShellStream` + keepalive на `ConnectionInfo`.
+2. `SftpClient` — list / up / down / mkdir / rename / delete.
+3. События: `TerminalDataReceived`, `TerminalError`, `SessionEnded`, (P0) прогресс передачи.
 
-1. **Терминал** — `SshClient` → `ShellStream`  
-   - фон: чтение байтов → UI/xterm;  
-   - ввод: xterm → `shellStream.Write(...)`.
-2. **Файлы** — `SftpClient` с теми же учётными данными  
-   - `ListDirectory(currentPath)` → DataGrid/TreeView;  
-   - download/upload асинхронно.
-
-Жизненный цикл: `ConnectAsync` → оба клиента; при обрыве SSH — политика reconnect для SFTP согласована с терминалом; `Dispose` закрывает оба.
-
-### 7.3. RdpSession
-
-Обёртка над ActiveX RDP в `WindowsFormsHost`. Не смешивается с `ServerSession`. Общий UI — только через вкладки `ISessionTab`.
-
-### 7.4. Схема потоков данных (SSH)
+### 7.3. Cwd sync (P0)
 
 ```
-Клавиатура/мышь (xterm.js)
-        │
-        ▼
-   WebView2 (JS ↔ C#)
-        │
-        ▼
-   ShellStream.Write / Read
-        │
-        ▼
-   SshClient  ──────────────►  удалённый shell
-   SftpClient ──────────────►  удалённая ФС
+Shell (PROMPT/OSC 7) → xterm.js OscHandler(7) → WebMessage {type:cwd}
+        → SshSessionView обновляет _remotePath + RefreshFiles
+
+SFTP navigate → опционально SendToTerminal("cd '…'\n")
 ```
+
+После connect можно один раз подсказать bash/zsh выставлять OSC 7 (необязательно; многие shell-integration уже шлют).
 
 ---
 
-## 8. UI (кратко)
+## 8. UI
 
-- Слева: список профилей / дерево.
-- Справа: вкладки сессий.
-- SSH-вкладка: слева SFTP-панель, справа терминал (разделитель).
-- RDP-вкладка: область ActiveX на всю клиентскую зону вкладки.
-- Тёмная тема по умолчанию.
-
-Учитывать airspace: выпадающие меню глобального chrome — вне RDP-host; для RDP-вкладки — упрощённый chrome или отложенный показ popup.
+- Слева: дерево профилей/групп.
+- Справа: вкладки.
+- SSH: SFTP | сплиттер | xterm; тулбар пути + операции файлов.
+- RDP: ActiveX на вкладку.
+- Настройки: тема, импорты, vault, обновления, **SSH keepalive / auto-reconnect / sync cwd**.
 
 ---
 
 ## 9. Хранение данных
 
 ```
-%LocalAppData%\Manta\
-  profiles.json          # без plaintext-паролей
-  secrets.bin / per-id   # DPAPI blobs
+{data}/
+  profiles.json
+  vault/ + secrets (DPAPI)
   known_hosts
-  logs\
+  settings.json
+  themes/
+  logs/
+  update-config.json
 ```
 
-Формат профиля (логический): id, name, type (ssh|rdp), host, port, username, auth (password|key), keyPath, options.
+Portable: `{app}\data`. Install: `%LocalAppData%\Manta`.
 
 ---
 
-## 10. Подводные камни (обязательно учесть)
+## 10. Подводные камни
 
-1. **Airspace / HWND**: WinFormsHost поверх WPF — меню «под» RDP не видны.
-2. **Фокус клавиатуры** в RDP и WebView2 — явная передача фокуса при смене вкладки.
-3. **Кодировки**: в терминал идут сырые байты; локаль сервера не перекодировать «на глаз».
-4. **Resize PTY**: при изменении размера WebView2 слать новые cols/rows в SSH.NET.
-5. **Два TCP на один хост**: SSH + SFTP; лимиты MaxSessions на сервере.
-6. **COM RDP**: версия контрола зависит от Windows (10/11); тестировать на обеих.
-7. **WebView2 Runtime**: зависимость от установленного Evergreen WebView2.
+1. Airspace / HWND (RDP).
+2. Фокус: RDP vs WebView2.
+3. Сырые байты терминала — не перекодировать.
+4. Resize PTY.
+5. Два TCP (SSH+SFTP) → лимиты MaxSessions; цель P1 — один TCP.
+6. COM RDP зависит от версии Windows.
+7. WebView2 Runtime.
+8. OSC 7 может отсутствовать без shell-integration — sync cwd тогда только SFTP→shell.
 
 ---
 
-## 11. Этапы реализации
+## 11. Этапы
 
-| Этап | Содержание | Критерий готовности |
-|------|------------|---------------------|
-| **0** | Каркас WPF + WPF-UI, вкладки-заглушки, ТЗ в репо | Решение собирается |
-| **1** | CredentialStore (DPAPI) + CRUD профилей | Пароли не в plaintext |
-| **2** | SSH.NET + WebView2/xterm — интерактивный shell | vim/htop работают |
-| **3** | SftpClient + панель файлов в ServerSession | list/up/down |
-| **4** | RDP ActiveX в WindowsFormsHost | вход на Windows-хост |
-| **5** | Полировка UX, reconnect, known_hosts, установщик | MVP usable |
+| Этап | Содержание | Статус |
+|------|------------|--------|
+| 0–5 | MVP: UI, DPAPI, SSH/xterm, SFTP list/up/down, RDP, reconnect, installer | ✓ |
+| **P0** | Keepalive, SFTP mkdir/rename/delete + progress + .part, cwd sync | v0.11 |
+| P1 | Jump/proxy, один TCP, vault→terminal, поиск, error log | план |
+| P2 | Broadcast, макросы, tunnels, local shell, .rdp import | план |
+| **AI** | Opt-in панель у SSH (§16) | после P0/P1 |
 
 ---
 
 ## 12. Критерии приёмки MVP
 
-- [ ] SSH-сессия с xterm-256color и resize
-- [ ] SFTP list + upload + download в той же сессии
-- [ ] RDP-сессия через системный MSTSC ActiveX
-- [ ] Несколько вкладок разных типов
-- [ ] Пароли только через DPAPI
-- [ ] Нет зависимости от PuTTY.exe в основном сценарии
-- [ ] Сборка Release win-x64 без ручных COM-регистраций (кроме системного RDP)
+- [x] SSH + xterm-256color + resize
+- [x] SFTP list + upload + download
+- [x] RDP ActiveX
+- [x] Несколько вкладок
+- [x] Пароли через DPAPI
+- [x] Без PuTTY.exe в основном сценарии
+
+### P0 (v0.11)
+
+- [x] Keepalive по умолчанию 20 с
+- [x] mkdir / rename / delete в SFTP UI
+- [x] Прогресс upload/download в статусбаре
+- [x] Upload через `.part` → rename
+- [x] Sync cwd (настройка включена по умолчанию)
 
 ---
 
-## 13. Вне объёма MVP
+## 13. Вне объёма (пока)
 
-- Telnet, Serial, VNC
-- Встраивание сторонних `.exe` (PuTTY, WinSCP UI)
-- Синхронизация профилей в облако
+- Telnet, Serial; VNC — кандидат P3
+- Dual-pane FM на FTP/SMB/S3 (Quasar) — не цель Manta
+- 3D topology / встроенные серверы
 - Linux/macOS клиент
-- Jump-host / ProxyJump UI (можно заложить в модель позже)
-- Запись сессий / playback
+- Облачная синхронизация профилей
+- «ИИ без подтверждения команд»
 
 ---
 
 ## 14. Репозиторий и поставка
 
-- Эталонный remote: `https://github.com/PTah/manta`
-- Язык docs и UI-строк: русский
-- Версионирование: SemVer; patch +0.0.1 при осмысленных изменениях
+- Эталон: `https://github.com/PTah/manta`
+- Зеркала: home, github (sanitize)
+- UI/docs: русский
+- SemVer; осмысленный патч +0.0.1; заметный набор фич — minor
+- Релиз: portable zip + install zip + setup.exe + `.sha256`
 
 ---
 
-## 15. Старт практической реализации
+## 15. Источники идей
 
-Рекомендуемый порядок после утверждения ТЗ:
+| Источник | Что берём |
+|----------|-----------|
+| Yami | SFTP+терминал, reconnect, прогресс, OSC/cwd, темы |
+| Quasar | Keepalive, cwd follow, vault passwords insert, AI opt-in model, tunnels (позже) |
 
-1. Каркас UI (вкладки + тема).
-2. SSH.NET + SFTP (`ServerSession`) без красивого терминала (лог в TextBox) — проверка связности.
-3. WebView2 + xterm.js bridge.
-4. RDP WindowsFormsHost.
-5. DPAPI store и профили.
+Код чужих репозиториев не копируем крупными кусками; лицензии учитывать при прямом порте.
 
-Альтернативно можно начать с RDP-host или с xterm — но связка SSH+SFTP даёт быстрый вертикальный срез продукта.
+---
+
+## 16. AI-панель (SSH) — ТЗ
+
+**Цель:** помощник во вкладке SSH для разбора вывода и предложения команд. Не автопилот.
+
+### 16.1. Принципы безопасности
+
+| Правило | Деталь |
+|---------|--------|
+| Default OFF | Панель скрыта; сеть не дергается |
+| Per-tab consent | Включение только для текущей SSH-вкладки; сброс при close/reconnect |
+| Confirm | Каждая предложенная команда — Run / Skip |
+| Redaction | Пароли, ключи, токены маскируются до отправки в модель |
+| Local first | Ollama / LM Studio / любой OpenAI-compatible; облако — опция |
+| Stop | Отмена стрима ответа и «длинной» команды |
+
+### 16.2. UX
+
+- Кнопка «ИИ» на тулбаре SSH-вкладки → боковая/нижняя панель чата.
+- Контекст: последние N строк буфера терминала (настраиваемо, потолок по символам).
+- Ответ модели: текст + блоки «команда» с кнопками.
+- Run → запись в `ShellStream` (как ввод пользователя) только после confirm.
+
+### 16.3. Конфиг (`settings` / отдельный `ai-config.json`)
+
+- `EnabledGlobally` (default false)
+- `Endpoint`, `ApiKey` (DPAPI), `Model`
+- `MaxContextChars`, `Temperature`
+- Без телеметрии Manta.
+
+### 16.4. Вне объёма AI v1
+
+- Автономный агент без confirm
+- Установка агента на удалённый сервер
+- Облачные «спец»-провайдеры сверх OpenAI-compatible HTTP
+
+### 16.5. Этап внедрения
+
+После стабилизации P0 (и желательно P1 keepalive/proxy). Отдельный minor (например 0.12).

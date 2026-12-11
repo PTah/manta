@@ -15,42 +15,42 @@ public sealed class ServerSession : IDisposable
     private CancellationTokenSource? _cts;
     private bool _disposed;
 
-    /// <summary>Сырые байты терминала (для WebView2/xterm.js). Не декодировать в TextBox.</summary>
     public event Action<byte[]>? TerminalDataReceived;
-
     public event Action<string>? TerminalError;
-
-    /// <summary>SSH-сессия оборвалась (удалённо или по ошибке), пока view ещё жив.</summary>
     public event Action? SessionEnded;
 
-    /// <summary>Проверка host key: вернуть true, чтобы доверять ключу.</summary>
     public Func<string, byte[], bool>? HostKeyTrustHandler { get; set; }
 
     public bool IsSshConnected => _ssh.IsConnected;
     public bool IsSftpConnected => _sftp.IsConnected;
 
-    public ServerSession(string host, int port, string username, string password)
+    public ServerSession(string host, int port, string username, string password, TimeSpan? keepAlive = null)
         : this(CreatePasswordInfo(host, port, username, password),
-            CreatePasswordInfo(host, port, username, password))
+            CreatePasswordInfo(host, port, username, password),
+            keepAlive)
     {
     }
 
-    public ServerSession(string host, int port, string username, byte[] privateKeyBytes, string? passphrase = null)
+    public ServerSession(string host, int port, string username, byte[] privateKeyBytes, string? passphrase = null, TimeSpan? keepAlive = null)
         : this(CreateKeyInfo(host, port, username, privateKeyBytes, passphrase),
-            CreateKeyInfo(host, port, username, privateKeyBytes, passphrase))
+            CreateKeyInfo(host, port, username, privateKeyBytes, passphrase),
+            keepAlive)
     {
     }
 
-    public static ServerSession FromPrivateKeyFile(string host, int port, string username, string privateKeyPath, string? passphrase = null)
+    public static ServerSession FromPrivateKeyFile(
+        string host, int port, string username, string privateKeyPath, string? passphrase = null, TimeSpan? keepAlive = null)
     {
         var bytes = File.ReadAllBytes(privateKeyPath);
-        return new ServerSession(host, port, username, bytes, passphrase);
+        return new ServerSession(host, port, username, bytes, passphrase, keepAlive);
     }
 
-    private ServerSession(ConnectionInfo sshInfo, ConnectionInfo sftpInfo)
+    private ServerSession(ConnectionInfo sshInfo, ConnectionInfo sftpInfo, TimeSpan? keepAlive)
     {
         _ssh = new SshClient(sshInfo);
         _sftp = new SftpClient(sftpInfo);
+        ApplyKeepAlive(_ssh, keepAlive);
+        ApplyKeepAlive(_sftp, keepAlive);
         AttachHostKeyHandling(_ssh);
         AttachHostKeyHandling(_sftp);
         _ssh.ErrorOccurred += (_, e) =>
@@ -144,26 +144,125 @@ public sealed class ServerSession : IDisposable
         }, cancellationToken);
     }
 
-    public Task DownloadFileAsync(string remoteFilePath, string localFilePath, CancellationToken cancellationToken = default)
+    public Task DownloadFileAsync(
+        string remoteFilePath,
+        string localFilePath,
+        IProgress<double>? progress = null,
+        CancellationToken cancellationToken = default)
     {
         EnsureSftp();
         return Task.Run(() =>
         {
             cancellationToken.ThrowIfCancellationRequested();
+            long total = 0;
+            try
+            {
+                var attrs = _sftp.GetAttributes(remoteFilePath);
+                total = attrs.Size;
+            }
+            catch { /* progress без total */ }
+
             using var fs = File.Create(localFilePath);
-            _sftp.DownloadFile(remoteFilePath, fs);
+            _sftp.DownloadFile(remoteFilePath, fs, downloaded =>
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                if (total > 0)
+                    progress?.Report(Math.Clamp(100.0 * downloaded / total, 0, 100));
+            });
+            progress?.Report(100);
         }, cancellationToken);
     }
 
-    public Task UploadFileAsync(string localFilePath, string remoteFilePath, CancellationToken cancellationToken = default)
+    public Task UploadFileAsync(
+        string localFilePath,
+        string remoteFilePath,
+        IProgress<double>? progress = null,
+        CancellationToken cancellationToken = default)
     {
         EnsureSftp();
         return Task.Run(() =>
         {
             cancellationToken.ThrowIfCancellationRequested();
-            using var fs = File.OpenRead(localFilePath);
-            _sftp.UploadFile(fs, remoteFilePath, canOverride: true);
+            var partPath = remoteFilePath + ".part";
+            var fi = new FileInfo(localFilePath);
+            var total = fi.Length;
+
+            try
+            {
+                using (var fs = File.OpenRead(localFilePath))
+                {
+                    _sftp.UploadFile(fs, partPath, canOverride: true, uploaded =>
+                    {
+                        cancellationToken.ThrowIfCancellationRequested();
+                        if (total > 0)
+                            progress?.Report(Math.Clamp(100.0 * uploaded / total, 0, 100));
+                    });
+                }
+
+                if (_sftp.Exists(remoteFilePath))
+                    _sftp.DeleteFile(remoteFilePath);
+                _sftp.RenameFile(partPath, remoteFilePath);
+                progress?.Report(100);
+            }
+            catch
+            {
+                try
+                {
+                    if (_sftp.Exists(partPath))
+                        _sftp.DeleteFile(partPath);
+                }
+                catch { /* ignore cleanup */ }
+                throw;
+            }
         }, cancellationToken);
+    }
+
+    public Task CreateDirectoryAsync(string remotePath, CancellationToken cancellationToken = default)
+    {
+        EnsureSftp();
+        return Task.Run(() =>
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            _sftp.CreateDirectory(remotePath);
+        }, cancellationToken);
+    }
+
+    public Task RenameAsync(string oldPath, string newPath, CancellationToken cancellationToken = default)
+    {
+        EnsureSftp();
+        return Task.Run(() =>
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            _sftp.RenameFile(oldPath, newPath);
+        }, cancellationToken);
+    }
+
+    public Task DeleteAsync(string remotePath, bool isDirectory, CancellationToken cancellationToken = default)
+    {
+        EnsureSftp();
+        return Task.Run(() =>
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            if (isDirectory)
+                DeleteDirectoryRecursive(remotePath);
+            else
+                _sftp.DeleteFile(remotePath);
+        }, cancellationToken);
+    }
+
+    private void DeleteDirectoryRecursive(string path)
+    {
+        foreach (var entry in _sftp.ListDirectory(path))
+        {
+            if (entry.Name is "." or "..")
+                continue;
+            if (entry.IsDirectory)
+                DeleteDirectoryRecursive(entry.FullName);
+            else
+                _sftp.DeleteFile(entry.FullName);
+        }
+
+        _sftp.DeleteDirectory(path);
     }
 
     public void Dispose()
@@ -223,6 +322,12 @@ public sealed class ServerSession : IDisposable
         ObjectDisposedException.ThrowIf(_disposed, this);
         if (!_sftp.IsConnected)
             throw new InvalidOperationException("SFTP не подключён.");
+    }
+
+    private static void ApplyKeepAlive(BaseClient client, TimeSpan? keepAlive)
+    {
+        var interval = keepAlive ?? TimeSpan.FromSeconds(20);
+        client.KeepAliveInterval = interval <= TimeSpan.Zero ? TimeSpan.Zero : interval;
     }
 
     private static ConnectionInfo CreatePasswordInfo(string host, int port, string username, string password) =>

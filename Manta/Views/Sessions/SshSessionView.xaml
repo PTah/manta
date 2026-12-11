@@ -28,6 +28,13 @@
                     ToolTip="Обновить список"
                     Click="RefreshFiles_Click" />
             <Button DockPanel.Dock="Right"
+                    Content="+"
+                    Width="28"
+                    Height="28"
+                    Margin="4,0,0,0"
+                    ToolTip="Создать каталог…"
+                    Click="Mkdir_Click" />
+            <Button DockPanel.Dock="Right"
                     Content="⇅"
                     Width="28"
                     Height="28"
@@ -99,6 +106,10 @@
                         <ContextMenu>
                             <MenuItem Header="Скачать…" Click="Download_Click" />
                             <MenuItem Header="Загрузить…" Click="Upload_Click" />
+                            <MenuItem Header="Создать каталог…" Click="Mkdir_Click" />
+                            <MenuItem Header="Переименовать…" Click="Rename_Click" />
+                            <MenuItem Header="Удалить…" Click="Delete_Click" />
+                            <Separator />
                             <MenuItem Header="Обновить" Click="RefreshFiles_Click" />
                         </ContextMenu>
                     </DataGrid.ContextMenu>

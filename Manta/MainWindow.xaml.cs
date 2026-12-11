@@ -33,7 +33,7 @@ public partial class MainWindow : Window
         InitializeComponent();
         _settings = settings ?? AppSettings.Load();
         _profiles = new ProfileRepository(_secrets);
-        _sessions = new SessionFactory(_secrets, _vault);
+        _sessions = new SessionFactory(_secrets, _vault, _settings);
         ApplySidebarWidth(_settings.SidebarWidth);
         RefreshProfiles();
         Loaded += OnLoadedOnce;

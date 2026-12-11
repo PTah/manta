@@ -114,6 +114,30 @@
                     </DockPanel>
                 </GroupBox>
 
+                <GroupBox Header="SSH-сессия" Padding="10" Margin="0,0,0,12">
+                    <StackPanel>
+                        <TextBlock TextWrapping="Wrap"
+                                   Margin="0,0,0,8"
+                                   Foreground="{DynamicResource App.FgMuted}"
+                                   Text="Keepalive удерживает idle-сессии. Авто-reconnect переподключает после обрыва. Sync cwd связывает SFTP-панель с каталогом в терминале (OSC 7)." />
+
+                        <DockPanel Margin="0,0,0,8">
+                            <TextBlock DockPanel.Dock="Left"
+                                       Text="Keepalive (сек, 0 = выкл)"
+                                       VerticalAlignment="Center"
+                                       Margin="0,0,12,0" />
+                            <TextBox x:Name="KeepAliveBox" Width="60" HorizontalAlignment="Left" />
+                        </DockPanel>
+
+                        <CheckBox x:Name="AutoReconnectBox"
+                                  Content="Авто-переподключение после обрыва"
+                                  Margin="0,0,0,4" />
+                        <CheckBox x:Name="SyncCwdBox"
+                                  Content="Синхронизировать проводник SFTP с cwd терминала"
+                                  Margin="0,0,0,0" />
+                    </StackPanel>
+                </GroupBox>
+
                 <GroupBox Header="Обновления" Padding="10">
                     <StackPanel>
                         <TextBlock TextWrapping="Wrap"

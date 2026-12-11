@@ -28,6 +28,18 @@ public sealed class AppSettings
     /// <summary>Развёрнутые группы в дереве (по имени Category).</summary>
     public List<string> ExpandedSessionGroups { get; set; } = [];
 
+    /// <summary>Интервал SSH keepalive (секунды). 0 — выкл. По умолчанию 20.</summary>
+    public int SshKeepAliveSeconds { get; set; } = 20;
+
+    /// <summary>Автоматически переподключать SSH после обрыва.</summary>
+    public bool SshAutoReconnect { get; set; } = true;
+
+    /// <summary>Синхронизация cwd: SFTP ↔ терминал (OSC 7 и cd при навигации).</summary>
+    public bool SyncExplorerWithTerminal { get; set; } = true;
+
+    public TimeSpan GetSshKeepAlive() =>
+        SshKeepAliveSeconds <= 0 ? TimeSpan.Zero : TimeSpan.FromSeconds(Math.Clamp(SshKeepAliveSeconds, 1, 600));
+
     public static AppSettings Load()
     {
         AppPaths.EnsureCreated();

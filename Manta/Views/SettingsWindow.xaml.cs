@@ -41,6 +41,10 @@ public partial class SettingsWindow : Window
             ? SshDotSshReader.DefaultDirectory
             : _settings.SshDirectory;
 
+        KeepAliveBox.Text = _settings.SshKeepAliveSeconds.ToString();
+        AutoReconnectBox.IsChecked = _settings.SshAutoReconnect;
+        SyncCwdBox.IsChecked = _settings.SyncExplorerWithTerminal;
+
         RefreshVault();
         _ready = true;
     }
@@ -409,6 +413,12 @@ public partial class SettingsWindow : Window
         _settings.ThemeMode = SelectedMode();
         if (CustomThemeBox.SelectedItem is ThemeDefinition t)
             _settings.CustomThemeId = t.Id;
+
+        if (int.TryParse(KeepAliveBox.Text.Trim(), out var ka) && ka >= 0)
+            _settings.SshKeepAliveSeconds = Math.Clamp(ka, 0, 600);
+        _settings.SshAutoReconnect = AutoReconnectBox.IsChecked == true;
+        _settings.SyncExplorerWithTerminal = SyncCwdBox.IsChecked == true;
+
         _settings.Save();
         Close();
     }
