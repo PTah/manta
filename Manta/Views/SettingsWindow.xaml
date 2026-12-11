@@ -154,6 +154,27 @@
                     </StackPanel>
                 </GroupBox>
 
+                <GroupBox Header="ИИ (SSH)" Padding="10" Margin="0,0,0,12">
+                    <StackPanel>
+                        <TextBlock TextWrapping="Wrap"
+                                   Margin="0,0,0,8"
+                                   Foreground="{DynamicResource App.FgMuted}"
+                                   Text="По умолчанию выкл. OpenAI-compatible (Ollama: http://127.0.0.1:11434/v1). Команды только после Run на вкладке. Секреты маскируются." />
+                        <CheckBox x:Name="AiEnabledBox" Content="Включить ИИ глобально" Margin="0,0,0,8" />
+                        <TextBlock Text="Endpoint" Margin="0,0,0,4" />
+                        <TextBox x:Name="AiEndpointBox" Margin="0,0,0,8" />
+                        <TextBlock Text="Model" Margin="0,0,0,4" />
+                        <TextBox x:Name="AiModelBox" Margin="0,0,0,8" />
+                        <TextBlock Text="API key (пусто — не менять; DPAPI)" Margin="0,0,0,4" />
+                        <PasswordBox x:Name="AiKeyBox" Margin="0,0,0,6" />
+                        <CheckBox x:Name="AiClearKeyBox" Content="Удалить API key" Margin="0,0,0,8" />
+                        <DockPanel Margin="0,0,0,4">
+                            <TextBlock DockPanel.Dock="Left" Text="Контекст (символов)" VerticalAlignment="Center" Margin="0,0,12,0" />
+                            <TextBox x:Name="AiContextBox" Width="80" HorizontalAlignment="Left" />
+                        </DockPanel>
+                    </StackPanel>
+                </GroupBox>
+
                 <GroupBox Header="Обновления" Padding="10">
                     <StackPanel>
                         <TextBlock TextWrapping="Wrap"

@@ -13,6 +13,8 @@ public static class AppPaths
     public static string OpenSessionsFile => Path.Combine(Root, "open-sessions.json");
     public static string ConnectionErrorsFile => Path.Combine(Root, "connection-errors.json");
     public static string MacrosFile => Path.Combine(Root, "macros.json");
+    public static string AiConfigFile => Path.Combine(Root, "ai-config.json");
+    public static string AiApiKeyFile => Path.Combine(SecretsDir, "ai.apikey.bin");
     public static string ThemesDir => Path.Combine(Root, "themes");
     public static string IconsDir => Path.Combine(Root, "icons");
     public static string LogsDir => Path.Combine(Root, "logs");
