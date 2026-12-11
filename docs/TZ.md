@@ -5,7 +5,7 @@
 Версия документа: 0.3.1  
 Дата: 2026-12-11  
 Платформа: Windows 10/11, .NET 8, C#, WPF  
-Статус: MVP; P0 — v0.11; P1 — v0.12; P2 — v0.13
+Статус: MVP; P0–P2; AI pane — v0.14; один TCP SFTP — ждёт API SSH.NET
 
 ---
 
@@ -76,10 +76,13 @@
 
 13. Broadcast на все SSH; макросы (запись/replay); local port-forward; локальная оболочка; импорт `.rdp`.
 
-### 3.5. Далее
+### 3.5. AI (v0.14)
 
-14. Один TCP: SFTP на том же `SshClient` (когда API позволит).
-15. **AI-панель** во вкладке SSH (см. §16).
+14. **AI-панель** во вкладке SSH (§16): opt-in, confirm, redaction, OpenAI-compatible.
+
+### 3.6. Отложено
+
+15. Один TCP: SFTP на том же `SshClient` — в SSH.NET 2026 `ISession`/`CreateSftpSession` не public; остаются два клиента.
 
 ---
 
@@ -236,7 +239,8 @@ Portable: `{app}\data`. Install: `%LocalAppData%\Manta`.
 | **P0** | Keepalive, SFTP mkdir/rename/delete + progress + .part, cwd sync | v0.11 |
 | **P1** | Jump/proxy, vault→terminal, поиск, error log | v0.12 |
 | **P2** | Broadcast, макросы, tunnels, local shell, .rdp import | v0.13 |
-| **AI** | Opt-in панель у SSH (§16) | план |
+| **AI** | Opt-in панель у SSH (§16) | v0.14 |
+| Один TCP SFTP | Ждёт public API SSH.NET | отложено |
 
 ---
 
@@ -328,4 +332,4 @@ Portable: `{app}\data`. Install: `%LocalAppData%\Manta`.
 
 ### 16.5. Этап внедрения
 
-После стабилизации P0 (и желательно P1 keepalive/proxy). Отдельный minor (например 0.12).
+Реализовано в **v0.14.0**: кнопка «ИИ» на SSH-вкладке, глобальный флаг в Настройках, consent на вкладку, Run/Skip, Stop, redaction.

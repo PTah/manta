@@ -6,6 +6,7 @@ using System.Windows.Threading;
 using Manta.Infrastructure.Ssh;
 using Manta.Models;
 using Manta.Services;
+using Manta.Services.Ai;
 
 namespace Manta.Views.Sessions;
 
@@ -16,6 +17,8 @@ public partial class SshSessionView : UserControl, IDisposable, ISessionLiveStat
     private readonly KnownHostsStore _knownHosts;
     private readonly AppSettings _settings;
     private readonly MacroStore _macros;
+    private readonly TerminalOutputBuffer _termBuffer = new();
+    private bool _aiVisible;
     private ServerSession? _session;
     private string _remotePath = "/";
     private int _cols = 80;
@@ -53,6 +56,10 @@ public partial class SshSessionView : UserControl, IDisposable, ISessionLiveStat
         Terminal.InputReceived += OnInput;
         Terminal.TerminalSizeChanged += OnSize;
         Terminal.CwdChanged += OnTerminalCwd;
+        AiPanel.GetTerminalContext = () => _termBuffer.Snapshot();
+        AiPanel.RunCommand = InjectRaw;
+        var aiCfg = new AiConfigStore().Load();
+        _termBuffer.SetMaxChars(aiCfg.MaxContextChars);
         Loaded += OnLoadedOnce;
         Unloaded += (_, _) => PersistExplorerWidth();
     }
@@ -89,6 +96,8 @@ public partial class SshSessionView : UserControl, IDisposable, ISessionLiveStat
                 PathBox.Text = _remotePath;
             }
 
+            AiPanel.ResetConsent();
+            _termBuffer.Clear();
             TryEnableOsc7Hint();
             await RefreshFilesAsync();
         }
@@ -660,7 +669,28 @@ public partial class SshSessionView : UserControl, IDisposable, ISessionLiveStat
         }
     }
 
-    private void OnData(byte[] data) => Dispatcher.Invoke(() => Terminal.WriteBytes(data));
+    private void ToggleAi_Click(object sender, RoutedEventArgs e)
+    {
+        _aiVisible = !_aiVisible;
+        if (_aiVisible)
+        {
+            AiRow.Height = new GridLength(200);
+            AiPanel.Visibility = Visibility.Visible;
+            AiToggleButton.Content = "ИИ ▾";
+        }
+        else
+        {
+            AiRow.Height = new GridLength(0);
+            AiPanel.Visibility = Visibility.Collapsed;
+            AiToggleButton.Content = "ИИ";
+        }
+    }
+
+    private void OnData(byte[] data) => Dispatcher.Invoke(() =>
+    {
+        _termBuffer.AppendUtf8(data);
+        Terminal.WriteBytes(data);
+    });
 
     private void OnError(string message) =>
         Dispatcher.Invoke(() =>
@@ -676,6 +706,7 @@ public partial class SshSessionView : UserControl, IDisposable, ISessionLiveStat
                 return;
             SessionStatus.Text = "SSH отключён";
             SetLive(false);
+            AiPanel.ResetConsent();
             ScheduleAutoReconnect();
         });
 

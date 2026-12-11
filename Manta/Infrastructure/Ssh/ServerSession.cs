@@ -6,7 +6,9 @@ using Manta.Models;
 namespace Manta.Infrastructure.Ssh;
 
 /// <summary>
-/// Одна логическая сессия: SSH ShellStream + SFTP (два клиента; через jump — один forward).
+/// Одна логическая сессия: SSH ShellStream + SFTP.
+/// Два TCP-клиента (публичный SSH.NET не отдаёт SFTP на том же ISession).
+/// Через jump — один forward на цель, оба клиента идут на localhost.
 /// </summary>
 public sealed class ServerSession : IDisposable
 {

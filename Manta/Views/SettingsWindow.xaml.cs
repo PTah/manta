@@ -3,6 +3,7 @@ using System.Windows.Controls;
 using System.Windows.Input;
 using Manta.Models;
 using Manta.Services;
+using Manta.Services.Ai;
 using Manta.Services.Import;
 using Manta.Services.Ssh;
 using Manta.Services.Update;
@@ -44,6 +45,14 @@ public partial class SettingsWindow : Window
         KeepAliveBox.Text = _settings.SshKeepAliveSeconds.ToString();
         AutoReconnectBox.IsChecked = _settings.SshAutoReconnect;
         SyncCwdBox.IsChecked = _settings.SyncExplorerWithTerminal;
+
+        var ai = new AiConfigStore().Load();
+        AiEnabledBox.IsChecked = ai.EnabledGlobally;
+        AiEndpointBox.Text = ai.Endpoint;
+        AiModelBox.Text = ai.Model;
+        AiContextBox.Text = ai.MaxContextChars.ToString();
+        if (ai.HasApiKey)
+            AiKeyBox.Password = string.Empty; // не показываем
 
         RefreshVault();
         _ready = true;
@@ -464,6 +473,15 @@ public partial class SettingsWindow : Window
             _settings.SshKeepAliveSeconds = Math.Clamp(ka, 0, 600);
         _settings.SshAutoReconnect = AutoReconnectBox.IsChecked == true;
         _settings.SyncExplorerWithTerminal = SyncCwdBox.IsChecked == true;
+
+        var aiStore = new AiConfigStore();
+        var ai = aiStore.Load();
+        ai.EnabledGlobally = AiEnabledBox.IsChecked == true;
+        ai.Endpoint = AiEndpointBox.Text.Trim();
+        ai.Model = AiModelBox.Text.Trim();
+        if (int.TryParse(AiContextBox.Text.Trim(), out var ctx))
+            ai.MaxContextChars = ctx;
+        aiStore.Save(ai, string.IsNullOrEmpty(AiKeyBox.Password) ? null : AiKeyBox.Password, AiClearKeyBox.IsChecked == true);
 
         _settings.Save();
         Close();

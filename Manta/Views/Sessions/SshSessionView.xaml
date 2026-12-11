@@ -1,7 +1,8 @@
 <UserControl x:Class="Manta.Views.Sessions.SshSessionView"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-             xmlns:term="clr-namespace:Manta.Views.Terminal">
+             xmlns:term="clr-namespace:Manta.Views.Terminal"
+             xmlns:local="clr-namespace:Manta.Views.Sessions">
     <DockPanel>
         <DockPanel DockPanel.Dock="Top" Margin="0,0,0,6" LastChildFill="True">
             <Button DockPanel.Dock="Left"
@@ -45,6 +46,14 @@
                     Margin="0,0,6,0"
                     Click="Tunnel_Click"
                     ToolTip="Локальный port-forward (local:remoteHost:remotePort)" />
+            <Button DockPanel.Dock="Left"
+                    x:Name="AiToggleButton"
+                    Content="ИИ"
+                    Height="28"
+                    Padding="10,0"
+                    Margin="0,0,6,0"
+                    Click="ToggleAi_Click"
+                    ToolTip="Панель ИИ (opt-in, confirm команд)" />
             <Button DockPanel.Dock="Right"
                     Content="↻"
                     Width="28"
@@ -147,7 +156,17 @@
                           HorizontalAlignment="Stretch"
                           Background="{DynamicResource App.Border}" />
 
-            <term:XtermHost x:Name="Terminal" Grid.Column="2" Margin="0,0,0,2" />
+            <Grid Grid.Column="2">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="*" />
+                    <RowDefinition x:Name="AiRow" Height="0" />
+                </Grid.RowDefinitions>
+                <term:XtermHost x:Name="Terminal" Grid.Row="0" Margin="0,0,0,2" />
+                <local:AiAssistPanel x:Name="AiPanel"
+                                     Grid.Row="1"
+                                     Visibility="Collapsed"
+                                     MinHeight="160" />
+            </Grid>
         </Grid>
     </DockPanel>
 </UserControl>

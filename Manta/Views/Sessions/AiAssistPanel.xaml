@@ -1,0 +1,59 @@
+<UserControl x:Class="Manta.Views.Sessions.AiAssistPanel"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <Border BorderBrush="{DynamicResource App.Border}" BorderThickness="1,1,0,0" Padding="8">
+        <DockPanel>
+            <DockPanel DockPanel.Dock="Top" Margin="0,0,0,6" LastChildFill="True">
+                <CheckBox x:Name="ConsentBox"
+                          DockPanel.Dock="Left"
+                          Content="Разрешить ИИ для этой вкладки"
+                          VerticalAlignment="Center"
+                          Margin="0,0,12,0" />
+                <Button DockPanel.Dock="Right"
+                        x:Name="StopButton"
+                        Content="Stop"
+                        Height="26"
+                        Padding="10,0"
+                        Margin="6,0,0,0"
+                        IsEnabled="False"
+                        Click="Stop_Click" />
+                <Button DockPanel.Dock="Right"
+                        Content="Спросить"
+                        Height="26"
+                        Padding="10,0"
+                        Click="Ask_Click" />
+                <TextBox x:Name="PromptBox"
+                         Height="26"
+                         Padding="6,0"
+                         VerticalContentAlignment="Center"
+                         KeyDown="PromptBox_OnKeyDown"
+                         ToolTip="Вопрос к модели (контекст — вывод терминала)" />
+            </DockPanel>
+
+            <ItemsControl x:Name="CommandsList" DockPanel.Dock="Bottom" Margin="0,6,0,0">
+                <ItemsControl.ItemTemplate>
+                    <DataTemplate>
+                        <DockPanel Margin="0,0,0,4">
+                            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                                <Button Content="Run" Padding="8,2" Margin="0,0,4,0"
+                                        Tag="{Binding}" Click="RunCmd_Click" />
+                                <Button Content="Skip" Padding="8,2"
+                                        Tag="{Binding}" Click="SkipCmd_Click" />
+                            </StackPanel>
+                            <TextBox Text="{Binding}" IsReadOnly="True" TextWrapping="Wrap"
+                                     VerticalScrollBarVisibility="Auto" MaxHeight="60" />
+                        </DockPanel>
+                    </DataTemplate>
+                </ItemsControl.ItemTemplate>
+            </ItemsControl>
+
+            <TextBox x:Name="ReplyBox"
+                     IsReadOnly="True"
+                     TextWrapping="Wrap"
+                     AcceptsReturn="True"
+                     VerticalScrollBarVisibility="Auto"
+                     FontFamily="Consolas"
+                     FontSize="12" />
+        </DockPanel>
+    </Border>
+</UserControl>
