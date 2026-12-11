@@ -21,6 +21,7 @@ public partial class SshSessionView : UserControl, IDisposable, ISessionLiveStat
     private bool _aiVisible;
     private ServerSession? _session;
     private string _remotePath = "/";
+    private string _localPath = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
     private int _cols = 80;
     private int _rows = 24;
     private bool _disposed;
@@ -53,6 +54,8 @@ public partial class SshSessionView : UserControl, IDisposable, ISessionLiveStat
         _explorerVisible = settings.ExplorerVisible;
         ApplyExplorerLayout(settings.ExplorerWidth);
         PathBox.Text = _remotePath;
+        LocalPathBox.Text = _localPath;
+        RefreshLocalFiles();
         Terminal.InputReceived += OnInput;
         Terminal.TerminalSizeChanged += OnSize;
         Terminal.CwdChanged += OnTerminalCwd;
@@ -99,6 +102,7 @@ public partial class SshSessionView : UserControl, IDisposable, ISessionLiveStat
             AiPanel.ResetConsent();
             _termBuffer.Clear();
             TryEnableOsc7Hint();
+            RefreshLocalFiles();
             await RefreshFilesAsync();
         }
         catch (Exception ex)
@@ -358,7 +362,7 @@ public partial class SshSessionView : UserControl, IDisposable, ISessionLiveStat
 
             FilesGrid.ItemsSource = mapped;
             PathBox.Text = _remotePath;
-            TransferStatus.Text = $"{mapped.Count} объектов";
+            TransferStatus.Text = $"SFTP: {mapped.Count}";
         }
         catch (Exception ex)
         {
@@ -366,7 +370,56 @@ public partial class SshSessionView : UserControl, IDisposable, ISessionLiveStat
         }
     }
 
+    private void RefreshLocalFiles()
+    {
+        try
+        {
+            var path = string.IsNullOrWhiteSpace(_localPath)
+                ? Environment.GetFolderPath(Environment.SpecialFolder.UserProfile)
+                : _localPath;
+            if (!Directory.Exists(path))
+                path = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+            _localPath = Path.GetFullPath(path);
+
+            var items = new List<LocalFileItem>();
+            foreach (var dir in Directory.EnumerateDirectories(_localPath))
+            {
+                items.Add(new LocalFileItem
+                {
+                    Name = Path.GetFileName(dir),
+                    FullPath = dir,
+                    IsDirectory = true,
+                    Length = 0
+                });
+            }
+
+            foreach (var file in Directory.EnumerateFiles(_localPath))
+            {
+                long len = 0;
+                try { len = new FileInfo(file).Length; } catch { /* ignore */ }
+                items.Add(new LocalFileItem
+                {
+                    Name = Path.GetFileName(file),
+                    FullPath = file,
+                    IsDirectory = false,
+                    Length = len
+                });
+            }
+
+            LocalFilesGrid.ItemsSource = items
+                .OrderByDescending(i => i.IsDirectory)
+                .ThenBy(i => i.Name, StringComparer.OrdinalIgnoreCase)
+                .ToList();
+            LocalPathBox.Text = _localPath;
+        }
+        catch (Exception ex)
+        {
+            TransferStatus.Text = $"Local: {ex.Message}";
+        }
+    }
+
     private async void RefreshFiles_Click(object sender, RoutedEventArgs e) => await RefreshFilesAsync();
+    private void RefreshLocal_Click(object sender, RoutedEventArgs e) => RefreshLocalFiles();
 
     private async void UpDir_Click(object sender, RoutedEventArgs e)
     {
@@ -378,11 +431,35 @@ public partial class SshSessionView : UserControl, IDisposable, ISessionLiveStat
         await NavigateExplorerAsync(idx <= 0 ? "/" : trimmed[..idx], pushCd: true);
     }
 
+    private void LocalUp_Click(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            var parent = Directory.GetParent(_localPath);
+            if (parent is null)
+                return;
+            _localPath = parent.FullName;
+            RefreshLocalFiles();
+        }
+        catch (Exception ex)
+        {
+            TransferStatus.Text = $"Local: {ex.Message}";
+        }
+    }
+
     private async void PathBox_OnKeyDown(object sender, System.Windows.Input.KeyEventArgs e)
     {
         if (e.Key != Key.Enter)
             return;
         await NavigateExplorerAsync(NormalizeRemote(PathBox.Text), pushCd: true);
+    }
+
+    private void LocalPathBox_OnKeyDown(object sender, System.Windows.Input.KeyEventArgs e)
+    {
+        if (e.Key != Key.Enter)
+            return;
+        _localPath = LocalPathBox.Text.Trim();
+        RefreshLocalFiles();
     }
 
     private async void FilesGrid_OnMouseDoubleClick(object sender, MouseButtonEventArgs e)
@@ -396,7 +473,70 @@ public partial class SshSessionView : UserControl, IDisposable, ISessionLiveStat
             return;
         }
 
-        await DownloadItemAsync(item);
+        await DownloadToLocalFolderAsync(item);
+    }
+
+    private void LocalFilesGrid_OnMouseDoubleClick(object sender, MouseButtonEventArgs e)
+    {
+        if (LocalFilesGrid.SelectedItem is not LocalFileItem item)
+            return;
+        if (item.IsDirectory)
+        {
+            _localPath = item.FullPath;
+            RefreshLocalFiles();
+        }
+    }
+
+    private async void CopyLocalToRemote_Click(object sender, RoutedEventArgs e)
+    {
+        var files = LocalFilesGrid.SelectedItems.OfType<LocalFileItem>()
+            .Where(i => !i.IsDirectory)
+            .Select(i => i.FullPath)
+            .ToList();
+        if (files.Count == 0)
+        {
+            UiErrors.Show("Manta — SFTP", "Выберите локальные файлы (не папки).", owner: Window.GetWindow(this));
+            return;
+        }
+
+        await UploadLocalFilesAsync(files);
+    }
+
+    private async void CopyRemoteToLocal_Click(object sender, RoutedEventArgs e)
+    {
+        var files = FilesGrid.SelectedItems.OfType<RemoteFileItem>()
+            .Where(i => !i.IsDirectory)
+            .ToList();
+        if (files.Count == 0)
+        {
+            UiErrors.Show("Manta — SFTP", "Выберите файлы на SFTP.", owner: Window.GetWindow(this));
+            return;
+        }
+
+        foreach (var item in files)
+            await DownloadToLocalFolderAsync(item);
+    }
+
+    private async Task DownloadToLocalFolderAsync(RemoteFileItem item)
+    {
+        if (_session is null || item.IsDirectory)
+            return;
+
+        try
+        {
+            Directory.CreateDirectory(_localPath);
+            var local = Path.Combine(_localPath, item.Name);
+            var progress = new Progress<double>(p =>
+                TransferStatus.Text = $"Скачивание {item.Name}… ({p:0}%)");
+            await _session.DownloadFileAsync(item.FullPath, local, progress);
+            TransferStatus.Text = $"Скачано → {_localPath}: {item.Name}";
+            RefreshLocalFiles();
+        }
+        catch (Exception ex)
+        {
+            TransferStatus.Text = $"Download: {ex.Message}";
+            UiErrors.Show("Manta — SFTP", "Не удалось скачать файл.", ex, Window.GetWindow(this));
+        }
     }
 
     private async Task NavigateExplorerAsync(string path, bool pushCd)
@@ -650,7 +790,8 @@ public partial class SshSessionView : UserControl, IDisposable, ISessionLiveStat
         var dlg = new Microsoft.Win32.SaveFileDialog
         {
             Title = "Скачать файл",
-            FileName = item.Name
+            FileName = item.Name,
+            InitialDirectory = Directory.Exists(_localPath) ? _localPath : null
         };
         if (dlg.ShowDialog() != true)
             return;
@@ -661,6 +802,12 @@ public partial class SshSessionView : UserControl, IDisposable, ISessionLiveStat
                 TransferStatus.Text = $"Скачивание {item.Name}… ({p:0}%)");
             await _session.DownloadFileAsync(item.FullPath, dlg.FileName, progress);
             TransferStatus.Text = $"Скачано: {item.Name}";
+            var dir = Path.GetDirectoryName(dlg.FileName);
+            if (!string.IsNullOrEmpty(dir))
+            {
+                _localPath = dir;
+                RefreshLocalFiles();
+            }
         }
         catch (Exception ex)
         {

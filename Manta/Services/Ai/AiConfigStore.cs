@@ -7,6 +7,8 @@ namespace Manta.Services.Ai;
 public sealed class AiConfig
 {
     public bool EnabledGlobally { get; set; }
+    /// <summary>Если true — предложенные команды выполняются без Run/Skip (consent на вкладку всё равно нужен).</summary>
+    public bool AutoExecuteCommands { get; set; }
     public string Endpoint { get; set; } = "http://127.0.0.1:11434/v1";
     public string Model { get; set; } = "llama3.2";
     public int MaxContextChars { get; set; } = 8000;
@@ -51,6 +53,7 @@ public sealed class AiConfigStore
         var copy = new AiConfig
         {
             EnabledGlobally = cfg.EnabledGlobally,
+            AutoExecuteCommands = cfg.AutoExecuteCommands,
             Endpoint = cfg.Endpoint.Trim().TrimEnd('/'),
             Model = cfg.Model.Trim(),
             MaxContextChars = Math.Clamp(cfg.MaxContextChars, 1000, 100_000),

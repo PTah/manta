@@ -2,10 +2,10 @@
 
 Менеджер терминальных сессий RDP / SSH / SFTP для Windows.
 
-Версия документа: 0.3.1  
+Версия документа: 0.4.1  
 Дата: 2026-12-11  
 Платформа: Windows 10/11, .NET 8, C#, WPF  
-Статус: MVP; P0–P2; AI pane — v0.14; один TCP SFTP — ждёт API SSH.NET
+Статус: MVP; P0–P3 (v0.4.1); один TCP SFTP — ждёт API SSH.NET
 
 ---
 
@@ -15,7 +15,9 @@
 
 - **RDP** — через встроенный Microsoft RDP Client Control (MSTSC / `mstscax.dll`);
 - **SSH** — интерактивная консоль с полноценным эмулятором терминала;
-- **SFTP** — файловый менеджер в той же сессии, что и SSH (раскладка как в MobaXterm: слева файлы, справа терминал).
+- **SFTP** — dual-pane FM (локальный диск | SFTP) + терминал справа;
+- **Telnet / Serial** — консоль коммутаторов (TCP:23 / COM-UART);
+- **VNC** — нативный RFB-клиент во вкладке.
 
 Целевая ОС — **только Windows**. Кроссплатформенность (Avalonia и т.п.) **не требуется**.
 
@@ -80,9 +82,16 @@
 
 14. **AI-панель** во вкладке SSH (§16): opt-in, confirm, redaction, OpenAI-compatible.
 
-### 3.6. Отложено
+### 3.6. P3 (v0.4.1)
 
-15. Один TCP: SFTP на том же `SshClient` — в SSH.NET 2026 `ISession`/`CreateSftpSession` не public; остаются два клиента.
+15. **Telnet** и **Serial** (COM) для настройки оборудования по консоли.
+16. **VNC** во вкладке (VncLib).
+17. **Dual-pane FM**: локальный диск | SFTP, копирование ←/→.
+18. **AI без confirm**: глобальный флаг `AutoExecuteCommands` (default off; consent на вкладке обязателен).
+
+### 3.7. Отложено
+
+19. Один TCP: SFTP на том же `SshClient` — в SSH.NET 2026 `ISession`/`CreateSftpSession` не public; остаются два клиента.
 
 ---
 
@@ -240,6 +249,7 @@ Portable: `{app}\data`. Install: `%LocalAppData%\Manta`.
 | **P1** | Jump/proxy, vault→terminal, поиск, error log | v0.12 |
 | **P2** | Broadcast, макросы, tunnels, local shell, .rdp import | v0.13 |
 | **AI** | Opt-in панель у SSH (§16) | v0.14 |
+| **P3** | Telnet/Serial, VNC, dual-pane local\|SFTP, AI auto-run | v0.4.1 |
 | Один TCP SFTP | Ждёт public API SSH.NET | отложено |
 
 ---
@@ -265,12 +275,11 @@ Portable: `{app}\data`. Install: `%LocalAppData%\Manta`.
 
 ## 13. Вне объёма (пока)
 
-- Telnet, Serial; VNC — кандидат P3
-- Dual-pane FM на FTP/SMB/S3 (Quasar) — не цель Manta
+- FTP / SMB / S3 в dual-pane (поверх local|SFTP)
 - 3D topology / встроенные серверы
 - Linux/macOS клиент
 - Облачная синхронизация профилей
-- «ИИ без подтверждения команд»
+- EN-локализация UI
 
 ---
 
@@ -305,7 +314,8 @@ Portable: `{app}\data`. Install: `%LocalAppData%\Manta`.
 |---------|--------|
 | Default OFF | Панель скрыта; сеть не дергается |
 | Per-tab consent | Включение только для текущей SSH-вкладки; сброс при close/reconnect |
-| Confirm | Каждая предложенная команда — Run / Skip |
+| Confirm | По умолчанию каждая команда — Run / Skip |
+| Auto-run | Опция `AutoExecuteCommands` (Настройки → ИИ): сразу в терминал; consent на вкладке всё равно нужен |
 | Redaction | Пароли, ключи, токены маскируются до отправки в модель |
 | Local first | Ollama / LM Studio / любой OpenAI-compatible; облако — опция |
 | Stop | Отмена стрима ответа и «длинной» команды |
@@ -326,10 +336,11 @@ Portable: `{app}\data`. Install: `%LocalAppData%\Manta`.
 
 ### 16.4. Вне объёма AI v1
 
-- Автономный агент без confirm
 - Установка агента на удалённый сервер
 - Облачные «спец»-провайдеры сверх OpenAI-compatible HTTP
+- Полностью автономный агент без per-tab consent
 
 ### 16.5. Этап внедрения
 
-Реализовано в **v0.14.0**: кнопка «ИИ» на SSH-вкладке, глобальный флаг в Настройках, consent на вкладку, Run/Skip, Stop, redaction.
+Реализовано в **v0.14.0**: кнопка «ИИ» на SSH-вкладке, глобальный флаг в Настройках, consent на вкладку, Run/Skip, Stop, redaction.  
+**v0.4.1**: опциональный auto-run команд без Run/Skip.

@@ -1,0 +1,25 @@
+<UserControl x:Class="Manta.Views.Sessions.VncSessionView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vnc="clr-namespace:VncLib.Wpf;assembly=VncLib.Wpf">
+    <DockPanel>
+        <StatusBar DockPanel.Dock="Bottom">
+            <StatusBarItem>
+                <TextBlock x:Name="SessionStatus"
+                           Text="Ожидание VNC…"
+                           Foreground="{DynamicResource App.Fg}" />
+            </StatusBarItem>
+            <StatusBarItem HorizontalAlignment="Right">
+                <StackPanel Orientation="Horizontal">
+                    <Button Content="Reconnect" Margin="0,0,6,0" Padding="8,2" Click="Reconnect_Click" />
+                    <Button Content="Подключить" Margin="0,0,6,0" Padding="8,2" Click="Connect_Click" />
+                    <Button Content="Отключить" Padding="8,2" Click="Disconnect_Click" />
+                </StackPanel>
+            </StatusBarItem>
+        </StatusBar>
+
+        <Border Background="Black">
+            <vnc:VncLibControl x:Name="VncControl" />
+        </Border>
+    </DockPanel>
+</UserControl>

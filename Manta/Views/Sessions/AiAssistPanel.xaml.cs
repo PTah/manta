@@ -83,10 +83,22 @@ public partial class AiAssistPanel : UserControl
 
             var reply = await _client.CompleteAsync(cfg, _store.GetApiKey(), system, user, _cts.Token);
             ReplyBox.Text = reply;
-            foreach (var cmd in AiCommandParser.ExtractCommands(reply))
-                _pending.Add(cmd);
-            if (_pending.Count == 0)
+            var cmds = AiCommandParser.ExtractCommands(reply).ToList();
+            if (cmds.Count == 0)
+            {
                 ReplyBox.Text += "\n\n(Команд в ответе не найдено — можно скопировать вручную.)";
+            }
+            else if (cfg.AutoExecuteCommands && SessionConsent)
+            {
+                ReplyBox.Text += "\n\n[auto] команды отправлены в терминал без подтверждения.";
+                foreach (var cmd in cmds)
+                    RunCommand?.Invoke(cmd.EndsWith('\n') ? cmd : cmd + "\n");
+            }
+            else
+            {
+                foreach (var cmd in cmds)
+                    _pending.Add(cmd);
+            }
         }
         catch (OperationCanceledException)
         {

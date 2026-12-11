@@ -159,8 +159,16 @@
                         <TextBlock TextWrapping="Wrap"
                                    Margin="0,0,0,8"
                                    Foreground="{DynamicResource App.FgMuted}"
-                                   Text="По умолчанию выкл. OpenAI-compatible (Ollama: http://127.0.0.1:11434/v1). Команды только после Run на вкладке. Секреты маскируются." />
+                                   Text="По умолчанию выкл. OpenAI-compatible (Ollama: http://127.0.0.1:11434/v1). Секреты маскируются. Consent на вкладке обязателен." />
                         <CheckBox x:Name="AiEnabledBox" Content="Включить ИИ глобально" Margin="0,0,0,8" />
+                        <CheckBox x:Name="AiAutoBox"
+                                  Content="Выполнять команды без подтверждения (опасно)"
+                                  Margin="0,0,0,4" />
+                        <TextBlock TextWrapping="Wrap"
+                                   Margin="0,0,0,8"
+                                   FontSize="11"
+                                   Foreground="{DynamicResource App.FgMuted}"
+                                   Text="Если выкл. — каждая команда через Run/Skip. Если вкл. — сразу в терминал после ответа модели." />
                         <TextBlock Text="Endpoint" Margin="0,0,0,4" />
                         <TextBox x:Name="AiEndpointBox" Margin="0,0,0,8" />
                         <TextBlock Text="Model" Margin="0,0,0,4" />

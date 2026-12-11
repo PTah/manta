@@ -59,7 +59,7 @@ public static class ProfileIconService
 
         var id = NormalizeIconId(profile.IconId);
         if (id is null)
-            return GetBuiltinImage(profile.Kind == ConnectionKind.Ssh ? "ssh" : "rdp");
+            return GetBuiltinImage(DefaultIconKey(profile.Kind));
 
         if (id.StartsWith(BuiltinPrefix, StringComparison.OrdinalIgnoreCase))
             return GetBuiltinImage(id[BuiltinPrefix.Length..]);
@@ -71,8 +71,17 @@ public static class ProfileIconService
                 return custom;
         }
 
-        return GetBuiltinImage(profile.Kind == ConnectionKind.Ssh ? "ssh" : "rdp");
+        return GetBuiltinImage(DefaultIconKey(profile.Kind));
     }
+
+    public static string DefaultIconKey(ConnectionKind kind) => kind switch
+    {
+        ConnectionKind.Ssh => "ssh",
+        ConnectionKind.Vnc => "vnc",
+        ConnectionKind.Telnet => "shell",
+        ConnectionKind.Serial => "shell",
+        _ => "rdp"
+    };
 
     public static ImageSource GetFolderImage() => GetBuiltinImage("folder");
 
