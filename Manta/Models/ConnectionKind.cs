@@ -6,5 +6,8 @@ public enum ConnectionKind
     Rdp = 1,
     Telnet = 2,
     Serial = 3,
-    Vnc = 4
+    Vnc = 4,
+    Ftp = 5,
+    Smb = 6,
+    S3 = 7
 }

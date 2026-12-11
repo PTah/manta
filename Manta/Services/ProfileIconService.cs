@@ -80,6 +80,9 @@ public static class ProfileIconService
         ConnectionKind.Vnc => "vnc",
         ConnectionKind.Telnet => "shell",
         ConnectionKind.Serial => "shell",
+        ConnectionKind.Ftp => "ftp",
+        ConnectionKind.Smb => "ftp",
+        ConnectionKind.S3 => "ftp",
         _ => "rdp"
     };
 

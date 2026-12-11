@@ -551,6 +551,8 @@ public partial class MainWindow : Window
                 ConnectionKind.Ssh => new SshSessionView(profile, _sessions, _knownHosts, _settings, _macros),
                 ConnectionKind.Telnet or ConnectionKind.Serial => new TextSessionView(profile),
                 ConnectionKind.Vnc => new VncSessionView(profile, _secrets, _vault),
+                ConnectionKind.Ftp or ConnectionKind.Smb or ConnectionKind.S3
+                    => new FileManagerSessionView(profile, _secrets, _vault),
                 _ => new RdpSessionView(profile, _secrets, _vault)
             };
 
