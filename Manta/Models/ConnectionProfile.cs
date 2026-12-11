@@ -26,6 +26,16 @@ public sealed class ConnectionProfile
     /// <summary>RDP: локальные диски как \\tsclient\C в удалённом проводнике.</summary>
     public bool RdpRedirectDrives { get; set; } = true;
 
+    /// <summary>SSH: SOCKS5/HTTP proxy (не через jump).</summary>
+    public SshProxyKind ProxyKind { get; set; } = SshProxyKind.None;
+    public string? ProxyHost { get; set; }
+    public int ProxyPort { get; set; } = 1080;
+    public string? ProxyUsername { get; set; }
+    public bool HasProxyPasswordSecret { get; set; }
+
+    /// <summary>SSH: профиль jump-хоста (другой SSH-профиль).</summary>
+    public Guid? JumpProfileId { get; set; }
+
     public bool HasPasswordSecret { get; set; }
     public bool HasPassphraseSecret { get; set; }
     public DateTimeOffset UpdatedAt { get; set; } = DateTimeOffset.UtcNow;
@@ -50,6 +60,12 @@ public sealed class ConnectionProfile
         IconId = IconId,
         RdpRedirectClipboard = RdpRedirectClipboard,
         RdpRedirectDrives = RdpRedirectDrives,
+        ProxyKind = ProxyKind,
+        ProxyHost = ProxyHost,
+        ProxyPort = ProxyPort,
+        ProxyUsername = ProxyUsername,
+        HasProxyPasswordSecret = HasProxyPasswordSecret,
+        JumpProfileId = JumpProfileId,
         HasPasswordSecret = HasPasswordSecret,
         HasPassphraseSecret = HasPassphraseSecret,
         UpdatedAt = UpdatedAt

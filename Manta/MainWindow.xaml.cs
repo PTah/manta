@@ -33,7 +33,7 @@ public partial class MainWindow : Window
         InitializeComponent();
         _settings = settings ?? AppSettings.Load();
         _profiles = new ProfileRepository(_secrets);
-        _sessions = new SessionFactory(_secrets, _vault, _settings);
+        _sessions = new SessionFactory(_secrets, _vault, _settings, _profiles);
         ApplySidebarWidth(_settings.SidebarWidth);
         RefreshProfiles();
         Loaded += OnLoadedOnce;
@@ -97,22 +97,40 @@ public partial class MainWindow : Window
     private ConnectionProfile? SelectedProfile =>
         SelectedTreeItem is { IsGroup: false, Profile: { } p } ? p : null;
 
+    private void SearchBox_OnTextChanged(object sender, TextChangedEventArgs e) => RefreshProfiles();
+
+    private void ConnectionErrors_Click(object sender, RoutedEventArgs e)
+    {
+        var dlg = new ConnectionErrorsWindow { Owner = this };
+        dlg.ShowDialog();
+    }
+
     private void RefreshProfiles()
     {
-        var all = _profiles.All.ToList();
+        var filter = SearchBox?.Text?.Trim() ?? string.Empty;
+        var all = _profiles.All
+            .Where(p => ProfileMatchesFilter(p, filter))
+            .ToList();
         var expanded = new HashSet<string>(_settings.ExpandedSessionGroups ?? [], StringComparer.OrdinalIgnoreCase);
 
+        // Группы из настроек + из всех профилей (не только отфильтрованных).
         var groupNames = _settings.SessionGroups
-            .Concat(all.Select(p => ProfileRepository.NormalizeCategory(p.Category)).Where(c => c is not null).Select(c => c!))
+            .Concat(_profiles.All.Select(p => ProfileRepository.NormalizeCategory(p.Category)).Where(c => c is not null).Select(c => c!))
             .Distinct(StringComparer.OrdinalIgnoreCase)
             .OrderBy(c => c, StringComparer.OrdinalIgnoreCase)
             .ToList();
 
-        // Синхронизировать явный список групп с реально используемыми.
         foreach (var name in groupNames)
         {
             if (!_settings.SessionGroups.Any(g => string.Equals(g, name, StringComparison.OrdinalIgnoreCase)))
                 _settings.SessionGroups.Add(name);
+        }
+
+        if (!string.IsNullOrEmpty(filter))
+        {
+            groupNames = groupNames
+                .Where(g => all.Any(p => string.Equals(ProfileRepository.NormalizeCategory(p.Category), g, StringComparison.OrdinalIgnoreCase)))
+                .ToList();
         }
 
         var roots = new List<ProfileTreeItem>();
@@ -174,6 +192,21 @@ public partial class MainWindow : Window
         GroupKey = ProfileRepository.NormalizeCategory(p.Category) ?? UngroupedKey,
         Profile = p
     };
+
+    private static bool ProfileMatchesFilter(ConnectionProfile p, string filter)
+    {
+        if (string.IsNullOrWhiteSpace(filter))
+            return true;
+        return Contains(p.Name, filter)
+               || Contains(p.Host, filter)
+               || Contains(p.Username, filter)
+               || Contains(p.Category, filter)
+               || Contains(p.DisplayTitle, filter);
+
+        static bool Contains(string? hay, string needle) =>
+            !string.IsNullOrEmpty(hay) &&
+            hay.Contains(needle, StringComparison.OrdinalIgnoreCase);
+    }
 
     private void PersistExpandedGroups()
     {
@@ -624,18 +657,18 @@ public partial class MainWindow : Window
                 draft = new ConnectionProfile { Category = preferredCategory };
             }
 
-            var dlg = new ProfileEditWindow(draft, categories, _vault) { Owner = this };
+            var dlg = new ProfileEditWindow(draft, categories, _vault, _profiles.All) { Owner = this };
             if (dlg.ShowDialog() != true)
                 return;
 
-            // Новый профиль из «добавить в группу» мог уже иметь Id — Upsert ок.
-            if (existing is null && draft is not null && draft.Id != Guid.Empty &&
-                _profiles.Find(draft.Id) is null)
-            {
-                // ProfileEdit clones existing; for preferredCategory we passed a new ConnectionProfile with Id.
-            }
-
-            _profiles.Upsert(dlg.Profile, dlg.Password, dlg.Passphrase, dlg.ClearPassword, dlg.ClearPassphrase);
+            _profiles.Upsert(
+                dlg.Profile,
+                dlg.Password,
+                dlg.Passphrase,
+                dlg.ClearPassword,
+                dlg.ClearPassphrase,
+                dlg.ProxyPassword,
+                dlg.ClearProxyPassword);
 
             var cat = ProfileRepository.NormalizeCategory(dlg.Profile.Category);
             if (cat is not null &&

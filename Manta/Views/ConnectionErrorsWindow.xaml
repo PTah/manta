@@ -1,0 +1,30 @@
+<Window x:Class="Manta.Views.ConnectionErrorsWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Журнал ошибок подключения"
+        Height="480" Width="720"
+        WindowStartupLocation="CenterOwner"
+        MinHeight="320" MinWidth="480"
+        Icon="pack://application:,,,/Assets/app.ico">
+    <DockPanel Margin="12">
+        <StackPanel DockPanel.Dock="Bottom" Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,10,0,0">
+            <Button Content="Очистить" Width="100" Margin="0,0,8,0" Click="Clear_Click" />
+            <Button Content="Закрыть" Width="100" IsDefault="True" IsCancel="True" Click="Close_Click" />
+        </StackPanel>
+        <DataGrid x:Name="ErrorsGrid"
+                  AutoGenerateColumns="False"
+                  IsReadOnly="True"
+                  CanUserAddRows="False"
+                  HeadersVisibility="Column"
+                  SelectionMode="Single"
+                  GridLinesVisibility="Horizontal">
+            <DataGrid.Columns>
+                <DataGridTextColumn Header="Время" Binding="{Binding At, StringFormat={}{0:dd.MM.yyyy HH:mm:ss}}" Width="140" />
+                <DataGridTextColumn Header="Тип" Binding="{Binding Kind}" Width="50" />
+                <DataGridTextColumn Header="Профиль" Binding="{Binding Profile}" Width="140" />
+                <DataGridTextColumn Header="Хост" Binding="{Binding Host}" Width="120" />
+                <DataGridTextColumn Header="Сообщение" Binding="{Binding Message}" Width="*" />
+            </DataGrid.Columns>
+        </DataGrid>
+    </DockPanel>
+</Window>

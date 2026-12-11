@@ -2,10 +2,10 @@
 
 Менеджер терминальных сессий RDP / SSH / SFTP для Windows.
 
-Версия документа: 0.3.0  
+Версия документа: 0.3.1  
 Дата: 2026-12-11  
 Платформа: Windows 10/11, .NET 8, C#, WPF  
-Статус: MVP (этапы 0–5) в коде с v0.6+; post-MVP P0 — с v0.11.0
+Статус: MVP; P0 — v0.11; P1 (proxy/jump/поиск/vault insert/error log) — v0.12
 
 ---
 
@@ -67,11 +67,14 @@
 9. SFTP: mkdir, rename, delete; прогресс передачи; upload через `.part` → rename.
 10. Синхронизация cwd: проводник ↔ терминал (OSC 7 + `cd` при навигации в SFTP).
 
-### 3.3. Далее (P1+)
+### 3.3. P1 (v0.12)
 
-11. Jump host / ProxyJump, SOCKS5/HTTP proxy.
-12. Один TCP: SFTP-канал на том же `SshClient`.
-13. Вставка пароля из vault в терминал; поиск профилей; журнал ошибок.
+11. Jump-хост (профиль SSH) и SOCKS5/HTTP proxy.
+12. Вставка пароля из vault в терминал; поиск профилей; журнал ошибок подключений.
+
+### 3.4. Далее
+
+13. Один TCP: SFTP-канал на том же `SshClient` (SSH.NET пока без API — два клиента).
 14. Broadcast / макросы / port-forward / локальная вкладка shell.
 15. **AI-панель** во вкладке SSH (см. §16).
 
@@ -83,7 +86,7 @@
 
 - FR-01. Вкладки сессий (закрытие, переименование, индикатор: connecting / online / error / closed).
 - FR-02. Список профилей с группами.
-- FR-03. Журнал ошибок подключения (без паролей) — усилить в P1.
+- FR-03. Журнал ошибок подключения (без паролей) — v0.12.
 - FR-04. Локализация UI: русский (по умолчанию); английский — позже.
 
 ### 4.2. SSH
@@ -97,7 +100,10 @@
 
 ### 4.3. SFTP
 
-- FR-SFTP-01. Параллельный `SftpClient` с теми же credentials (позже — канал на одном TCP).
+- FR-SFTP-01. Параллельный `SftpClient` с теми же credentials (один TCP — когда SSH.NET позволит).
+- FR-SSH-07. (P1) SOCKS5/HTTP proxy; Jump через другой SSH-профиль (`ForwardedPortLocal`).
+- FR-SSH-08. (P1) Вставка пароля vault/профиля в терминал.
+- FR-01b. (P1) Поиск по списку профилей.
 - FR-SFTP-02. `ListDirectory`, навигация, refresh.
 - FR-SFTP-03. `Download` / `Upload` с прогрессом в статусной строке.
 - FR-SFTP-04. **mkdir, rename, delete** (файл и пустой/непустой каталог по возможности).
@@ -225,9 +231,9 @@ Portable: `{app}\data`. Install: `%LocalAppData%\Manta`.
 |------|------------|--------|
 | 0–5 | MVP: UI, DPAPI, SSH/xterm, SFTP list/up/down, RDP, reconnect, installer | ✓ |
 | **P0** | Keepalive, SFTP mkdir/rename/delete + progress + .part, cwd sync | v0.11 |
-| P1 | Jump/proxy, один TCP, vault→terminal, поиск, error log | план |
-| P2 | Broadcast, макросы, tunnels, local shell, .rdp import | план |
-| **AI** | Opt-in панель у SSH (§16) | после P0/P1 |
+| **P1** | Jump/proxy, vault→terminal, поиск, error log | v0.12 |
+| P2 | Broadcast, макросы, tunnels, local shell, .rdp import; один TCP SFTP | план |
+| **AI** | Opt-in панель у SSH (§16) | после P1 |
 
 ---
 

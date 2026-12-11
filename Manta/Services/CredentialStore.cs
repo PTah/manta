@@ -10,6 +10,8 @@ public sealed class CredentialStore
 
     public string? GetPassphrase(Guid profileId) => Read(SecretPath(profileId, "passphrase"));
 
+    public string? GetProxyPassword(Guid profileId) => Read(SecretPath(profileId, "proxy"));
+
     public void SetPassword(Guid profileId, string? password)
     {
         if (string.IsNullOrEmpty(password))
@@ -26,10 +28,19 @@ public sealed class CredentialStore
             Write(SecretPath(profileId, "passphrase"), passphrase);
     }
 
+    public void SetProxyPassword(Guid profileId, string? password)
+    {
+        if (string.IsNullOrEmpty(password))
+            Delete(SecretPath(profileId, "proxy"));
+        else
+            Write(SecretPath(profileId, "proxy"), password);
+    }
+
     public void DeleteAll(Guid profileId)
     {
         Delete(SecretPath(profileId, "password"));
         Delete(SecretPath(profileId, "passphrase"));
+        Delete(SecretPath(profileId, "proxy"));
     }
 
     private static string SecretPath(Guid profileId, string kind) =>

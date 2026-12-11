@@ -117,6 +117,7 @@ public partial class RdpSessionView : UserControl, IDisposable, ISessionLiveStat
 
     private void FailInit(string message, Exception? ex = null)
     {
+        ConnectionErrorLog.Add(_profile.DisplayTitle, $"{_profile.Host}:{_profile.Port}", "RDP", message);
         _initFailed = true;
         SetLive(false);
         SessionStatus.Text = "RDP недоступен: " + message;

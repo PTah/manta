@@ -1,16 +1,23 @@
 using System.IO;
 using Renci.SshNet;
 using Renci.SshNet.Sftp;
+using Manta.Models;
 
 namespace Manta.Infrastructure.Ssh;
 
 /// <summary>
-/// Одна логическая сессия: интерактивный SSH (ShellStream) + параллельный SFTP.
+/// Одна логическая сессия: SSH ShellStream + SFTP (два клиента; через jump — один forward).
 /// </summary>
 public sealed class ServerSession : IDisposable
 {
-    private readonly SshClient _ssh;
-    private readonly SftpClient _sftp;
+    private readonly SshEndpoint _target;
+    private readonly SshEndpoint? _jump;
+    private readonly TimeSpan _keepAlive;
+
+    private SshClient? _ssh;
+    private SftpClient? _sftp;
+    private SshClient? _jumpClient;
+    private ForwardedPortLocal? _jumpFwd;
     private ShellStream? _shell;
     private CancellationTokenSource? _cts;
     private bool _disposed;
@@ -21,61 +28,14 @@ public sealed class ServerSession : IDisposable
 
     public Func<string, byte[], bool>? HostKeyTrustHandler { get; set; }
 
-    public bool IsSshConnected => _ssh.IsConnected;
-    public bool IsSftpConnected => _sftp.IsConnected;
+    public bool IsSshConnected => _ssh?.IsConnected == true;
+    public bool IsSftpConnected => _sftp?.IsConnected == true;
 
-    public ServerSession(string host, int port, string username, string password, TimeSpan? keepAlive = null)
-        : this(CreatePasswordInfo(host, port, username, password),
-            CreatePasswordInfo(host, port, username, password),
-            keepAlive)
+    public ServerSession(SshEndpoint target, TimeSpan? keepAlive = null, SshEndpoint? jump = null)
     {
-    }
-
-    public ServerSession(string host, int port, string username, byte[] privateKeyBytes, string? passphrase = null, TimeSpan? keepAlive = null)
-        : this(CreateKeyInfo(host, port, username, privateKeyBytes, passphrase),
-            CreateKeyInfo(host, port, username, privateKeyBytes, passphrase),
-            keepAlive)
-    {
-    }
-
-    public static ServerSession FromPrivateKeyFile(
-        string host, int port, string username, string privateKeyPath, string? passphrase = null, TimeSpan? keepAlive = null)
-    {
-        var bytes = File.ReadAllBytes(privateKeyPath);
-        return new ServerSession(host, port, username, bytes, passphrase, keepAlive);
-    }
-
-    private ServerSession(ConnectionInfo sshInfo, ConnectionInfo sftpInfo, TimeSpan? keepAlive)
-    {
-        _ssh = new SshClient(sshInfo);
-        _sftp = new SftpClient(sftpInfo);
-        ApplyKeepAlive(_ssh, keepAlive);
-        ApplyKeepAlive(_sftp, keepAlive);
-        AttachHostKeyHandling(_ssh);
-        AttachHostKeyHandling(_sftp);
-        _ssh.ErrorOccurred += (_, e) =>
-        {
-            TerminalError?.Invoke(e.Exception?.Message ?? "SSH error");
-            SessionEnded?.Invoke();
-        };
-        _sftp.ErrorOccurred += (_, e) =>
-        {
-            TerminalError?.Invoke(e.Exception?.Message ?? "SFTP error");
-        };
-    }
-
-    private void AttachHostKeyHandling(BaseClient client)
-    {
-        client.HostKeyReceived += (_, e) =>
-        {
-            if (HostKeyTrustHandler is null)
-            {
-                e.CanTrust = true;
-                return;
-            }
-
-            e.CanTrust = HostKeyTrustHandler(client.ConnectionInfo.Host, e.HostKey);
-        };
+        _target = target;
+        _jump = jump;
+        _keepAlive = keepAlive ?? TimeSpan.FromSeconds(20);
     }
 
     public async Task ConnectAsync(int cols = 80, int rows = 24, CancellationToken cancellationToken = default)
@@ -85,16 +45,70 @@ public sealed class ServerSession : IDisposable
         await Task.Run(() =>
         {
             cancellationToken.ThrowIfCancellationRequested();
-            if (!_ssh.IsConnected)
-                _ssh.Connect();
-            cancellationToken.ThrowIfCancellationRequested();
-            if (!_sftp.IsConnected)
-                _sftp.Connect();
-        }, cancellationToken).ConfigureAwait(false);
+            TearDownClients();
 
-        _shell = _ssh.CreateShellStream("xterm-256color", (uint)cols, (uint)rows, 800, 600, 4096);
-        _cts = new CancellationTokenSource();
-        _ = Task.Run(() => ReadShellLoopAsync(_cts.Token), _cts.Token);
+            string host = _target.Host;
+            int port = _target.Port;
+            var applyProxyOnTarget = true;
+
+            if (_jump is not null)
+            {
+                var jumpInfo = BuildConnectionInfo(_jump, applyProxy: true);
+                _jumpClient = new SshClient(jumpInfo);
+                ApplyKeepAlive(_jumpClient, _keepAlive);
+                AttachHostKeyHandling(_jumpClient);
+                _jumpClient.Connect();
+                cancellationToken.ThrowIfCancellationRequested();
+
+                _jumpFwd = new ForwardedPortLocal("127.0.0.1", 0, _target.Host, (uint)_target.Port);
+                _jumpClient.AddForwardedPort(_jumpFwd);
+                _jumpFwd.Start();
+                host = "127.0.0.1";
+                port = (int)_jumpFwd.BoundPort;
+                applyProxyOnTarget = false;
+            }
+
+            var targetEp = new SshEndpoint
+            {
+                Host = host,
+                Port = port,
+                Username = _target.Username,
+                Password = _target.Password,
+                PrivateKeyBytes = _target.PrivateKeyBytes,
+                Passphrase = _target.Passphrase,
+                ProxyKind = applyProxyOnTarget ? _target.ProxyKind : SshProxyKind.None,
+                ProxyHost = _target.ProxyHost,
+                ProxyPort = _target.ProxyPort,
+                ProxyUsername = _target.ProxyUsername,
+                ProxyPassword = _target.ProxyPassword
+            };
+
+            var info = BuildConnectionInfo(targetEp, applyProxy: applyProxyOnTarget);
+            _ssh = new SshClient(info);
+            _sftp = new SftpClient(BuildConnectionInfo(targetEp, applyProxy: applyProxyOnTarget));
+            ApplyKeepAlive(_ssh, _keepAlive);
+            ApplyKeepAlive(_sftp, _keepAlive);
+            AttachHostKeyHandling(_ssh);
+            AttachHostKeyHandling(_sftp);
+            _ssh.ErrorOccurred += (_, e) =>
+            {
+                TerminalError?.Invoke(e.Exception?.Message ?? "SSH error");
+                SessionEnded?.Invoke();
+            };
+            _sftp.ErrorOccurred += (_, e) =>
+            {
+                TerminalError?.Invoke(e.Exception?.Message ?? "SFTP error");
+            };
+
+            cancellationToken.ThrowIfCancellationRequested();
+            _ssh.Connect();
+            cancellationToken.ThrowIfCancellationRequested();
+            _sftp.Connect();
+
+            _shell = _ssh.CreateShellStream("xterm-256color", (uint)cols, (uint)rows, 800, 600, 4096);
+            _cts = new CancellationTokenSource();
+            _ = Task.Run(() => ReadShellLoopAsync(_cts.Token), _cts.Token);
+        }, cancellationToken).ConfigureAwait(false);
     }
 
     public void SendToTerminal(string input)
@@ -136,7 +150,7 @@ public sealed class ServerSession : IDisposable
         return Task.Run(() =>
         {
             cancellationToken.ThrowIfCancellationRequested();
-            return (IReadOnlyList<ISftpFile>)_sftp.ListDirectory(remotePath)
+            return (IReadOnlyList<ISftpFile>)_sftp!.ListDirectory(remotePath)
                 .Where(f => f.Name is not ("." or ".."))
                 .OrderByDescending(f => f.IsDirectory)
                 .ThenBy(f => f.Name, StringComparer.OrdinalIgnoreCase)
@@ -157,13 +171,13 @@ public sealed class ServerSession : IDisposable
             long total = 0;
             try
             {
-                var attrs = _sftp.GetAttributes(remoteFilePath);
+                var attrs = _sftp!.GetAttributes(remoteFilePath);
                 total = attrs.Size;
             }
             catch { /* progress без total */ }
 
             using var fs = File.Create(localFilePath);
-            _sftp.DownloadFile(remoteFilePath, fs, downloaded =>
+            _sftp!.DownloadFile(remoteFilePath, fs, downloaded =>
             {
                 cancellationToken.ThrowIfCancellationRequested();
                 if (total > 0)
@@ -191,7 +205,7 @@ public sealed class ServerSession : IDisposable
             {
                 using (var fs = File.OpenRead(localFilePath))
                 {
-                    _sftp.UploadFile(fs, partPath, canOverride: true, uploaded =>
+                    _sftp!.UploadFile(fs, partPath, canOverride: true, uploaded =>
                     {
                         cancellationToken.ThrowIfCancellationRequested();
                         if (total > 0)
@@ -199,7 +213,7 @@ public sealed class ServerSession : IDisposable
                     });
                 }
 
-                if (_sftp.Exists(remoteFilePath))
+                if (_sftp!.Exists(remoteFilePath))
                     _sftp.DeleteFile(remoteFilePath);
                 _sftp.RenameFile(partPath, remoteFilePath);
                 progress?.Report(100);
@@ -208,7 +222,7 @@ public sealed class ServerSession : IDisposable
             {
                 try
                 {
-                    if (_sftp.Exists(partPath))
+                    if (_sftp!.Exists(partPath))
                         _sftp.DeleteFile(partPath);
                 }
                 catch { /* ignore cleanup */ }
@@ -223,7 +237,7 @@ public sealed class ServerSession : IDisposable
         return Task.Run(() =>
         {
             cancellationToken.ThrowIfCancellationRequested();
-            _sftp.CreateDirectory(remotePath);
+            _sftp!.CreateDirectory(remotePath);
         }, cancellationToken);
     }
 
@@ -233,7 +247,7 @@ public sealed class ServerSession : IDisposable
         return Task.Run(() =>
         {
             cancellationToken.ThrowIfCancellationRequested();
-            _sftp.RenameFile(oldPath, newPath);
+            _sftp!.RenameFile(oldPath, newPath);
         }, cancellationToken);
     }
 
@@ -246,13 +260,13 @@ public sealed class ServerSession : IDisposable
             if (isDirectory)
                 DeleteDirectoryRecursive(remotePath);
             else
-                _sftp.DeleteFile(remotePath);
+                _sftp!.DeleteFile(remotePath);
         }, cancellationToken);
     }
 
     private void DeleteDirectoryRecursive(string path)
     {
-        foreach (var entry in _sftp.ListDirectory(path))
+        foreach (var entry in _sftp!.ListDirectory(path))
         {
             if (entry.Name is "." or "..")
                 continue;
@@ -274,16 +288,45 @@ public sealed class ServerSession : IDisposable
         try { _cts?.Cancel(); } catch { /* ignore */ }
         _cts?.Dispose();
         _shell?.Dispose();
+        TearDownClients();
+    }
 
-        SafeDisconnect(_ssh);
+    private void TearDownClients()
+    {
+        try { _cts?.Cancel(); } catch { /* ignore */ }
+        try { _shell?.Dispose(); } catch { /* ignore */ }
+        _shell = null;
+
         SafeDisconnect(_sftp);
+        SafeDisconnect(_ssh);
+        _sftp = null;
+        _ssh = null;
+
+        try
+        {
+            if (_jumpFwd is { IsStarted: true })
+                _jumpFwd.Stop();
+        }
+        catch { /* ignore */ }
+
+        try
+        {
+            if (_jumpClient is not null && _jumpFwd is not null)
+                _jumpClient.RemoveForwardedPort(_jumpFwd);
+        }
+        catch { /* ignore */ }
+
+        try { _jumpFwd?.Dispose(); } catch { /* ignore */ }
+        _jumpFwd = null;
+        SafeDisconnect(_jumpClient);
+        _jumpClient = null;
     }
 
     private async Task ReadShellLoopAsync(CancellationToken token)
     {
         var buffer = new byte[4096];
 
-        while (!token.IsCancellationRequested && _shell is not null && _ssh.IsConnected)
+        while (!token.IsCancellationRequested && _shell is not null && _ssh?.IsConnected == true)
         {
             try
             {
@@ -320,31 +363,63 @@ public sealed class ServerSession : IDisposable
     private void EnsureSftp()
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
-        if (!_sftp.IsConnected)
+        if (_sftp?.IsConnected != true)
             throw new InvalidOperationException("SFTP не подключён.");
     }
 
-    private static void ApplyKeepAlive(BaseClient client, TimeSpan? keepAlive)
+    private void AttachHostKeyHandling(BaseClient client)
     {
-        var interval = keepAlive ?? TimeSpan.FromSeconds(20);
-        client.KeepAliveInterval = interval <= TimeSpan.Zero ? TimeSpan.Zero : interval;
+        client.HostKeyReceived += (_, e) =>
+        {
+            if (HostKeyTrustHandler is null)
+            {
+                e.CanTrust = true;
+                return;
+            }
+
+            e.CanTrust = HostKeyTrustHandler(client.ConnectionInfo.Host, e.HostKey);
+        };
     }
 
-    private static ConnectionInfo CreatePasswordInfo(string host, int port, string username, string password) =>
-        new(host, port, username, new PasswordAuthenticationMethod(username, password));
+    private static void ApplyKeepAlive(BaseClient client, TimeSpan keepAlive) =>
+        client.KeepAliveInterval = keepAlive <= TimeSpan.Zero ? TimeSpan.Zero : keepAlive;
 
-    private static ConnectionInfo CreateKeyInfo(string host, int port, string username, byte[] privateKeyBytes, string? passphrase)
+    private static ConnectionInfo BuildConnectionInfo(SshEndpoint ep, bool applyProxy)
     {
-        using var ms = new MemoryStream(privateKeyBytes, writable: false);
-        var key = string.IsNullOrEmpty(passphrase)
-            ? new PrivateKeyFile(ms)
-            : new PrivateKeyFile(ms, passphrase);
+        AuthenticationMethod[] methods;
+        if (ep.PrivateKeyBytes is { Length: > 0 })
+        {
+            using var ms = new MemoryStream(ep.PrivateKeyBytes, writable: false);
+            var key = string.IsNullOrEmpty(ep.Passphrase)
+                ? new PrivateKeyFile(ms)
+                : new PrivateKeyFile(ms, ep.Passphrase);
+            methods = [new PrivateKeyAuthenticationMethod(ep.Username, key)];
+        }
+        else
+        {
+            methods = [new PasswordAuthenticationMethod(ep.Username, ep.Password ?? string.Empty)];
+        }
 
-        return new ConnectionInfo(host, port, username, new PrivateKeyAuthenticationMethod(username, key));
+        if (!applyProxy || ep.ProxyKind == SshProxyKind.None || string.IsNullOrWhiteSpace(ep.ProxyHost))
+            return new ConnectionInfo(ep.Host, ep.Port, ep.Username, methods);
+
+        var proxyType = ep.ProxyKind == SshProxyKind.Http ? ProxyTypes.Http : ProxyTypes.Socks5;
+        return new ConnectionInfo(
+            ep.Host,
+            ep.Port,
+            ep.Username,
+            proxyType,
+            ep.ProxyHost,
+            ep.ProxyPort <= 0 ? 1080 : ep.ProxyPort,
+            ep.ProxyUsername ?? string.Empty,
+            ep.ProxyPassword ?? string.Empty,
+            methods);
     }
 
-    private static void SafeDisconnect(BaseClient client)
+    private static void SafeDisconnect(BaseClient? client)
     {
+        if (client is null)
+            return;
         try
         {
             if (client.IsConnected)
@@ -352,6 +427,6 @@ public sealed class ServerSession : IDisposable
         }
         catch { /* ignore */ }
 
-        client.Dispose();
+        try { client.Dispose(); } catch { /* ignore */ }
     }
 }

@@ -49,11 +49,19 @@ public sealed class ProfileRepository
             {
                 p.HasPasswordSecret = _secrets.GetPassword(p.Id) is not null;
                 p.HasPassphraseSecret = _secrets.GetPassphrase(p.Id) is not null;
+                p.HasProxyPasswordSecret = _secrets.GetProxyPassword(p.Id) is not null;
             }
         }
     }
 
-    public ConnectionProfile Upsert(ConnectionProfile draft, string? password, string? passphrase, bool clearPassword, bool clearPassphrase)
+    public ConnectionProfile Upsert(
+        ConnectionProfile draft,
+        string? password,
+        string? passphrase,
+        bool clearPassword,
+        bool clearPassphrase,
+        string? proxyPassword = null,
+        bool clearProxyPassword = false)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(draft.Host);
         ArgumentException.ThrowIfNullOrWhiteSpace(draft.Username);
@@ -88,8 +96,14 @@ public sealed class ProfileRepository
             else if (!string.IsNullOrEmpty(passphrase))
                 _secrets.SetPassphrase(profile.Id, passphrase);
 
+            if (clearProxyPassword)
+                _secrets.SetProxyPassword(profile.Id, null);
+            else if (!string.IsNullOrEmpty(proxyPassword))
+                _secrets.SetProxyPassword(profile.Id, proxyPassword);
+
             profile.HasPasswordSecret = _secrets.GetPassword(profile.Id) is not null;
             profile.HasPassphraseSecret = _secrets.GetPassphrase(profile.Id) is not null;
+            profile.HasProxyPasswordSecret = _secrets.GetProxyPassword(profile.Id) is not null;
 
             PersistUnlocked();
             return profile.Clone();
