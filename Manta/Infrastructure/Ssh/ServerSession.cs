@@ -18,6 +18,7 @@ public sealed class ServerSession : IDisposable
     private SftpClient? _sftp;
     private SshClient? _jumpClient;
     private ForwardedPortLocal? _jumpFwd;
+    private readonly List<ForwardedPortLocal> _userForwards = [];
     private ShellStream? _shell;
     private CancellationTokenSource? _cts;
     private bool _disposed;
@@ -118,6 +119,37 @@ public sealed class ServerSession : IDisposable
 
         _shell.Write(input);
         _shell.Flush();
+    }
+
+    /// <summary>Локальный port-forward: 127.0.0.1:localPort → remoteHost:remotePort. localPort=0 — любой свободный.</summary>
+    public string StartLocalForward(uint localPort, string remoteHost, uint remotePort)
+    {
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        if (_ssh?.IsConnected != true)
+            throw new InvalidOperationException("SSH не подключён.");
+        if (string.IsNullOrWhiteSpace(remoteHost))
+            throw new ArgumentException("Укажите remote host.", nameof(remoteHost));
+
+        var fwd = localPort == 0
+            ? new ForwardedPortLocal("127.0.0.1", remoteHost, remotePort)
+            : new ForwardedPortLocal("127.0.0.1", localPort, remoteHost, remotePort);
+        _ssh.AddForwardedPort(fwd);
+        fwd.Start();
+        _userForwards.Add(fwd);
+        return $"127.0.0.1:{fwd.BoundPort} → {remoteHost}:{remotePort}";
+    }
+
+    public IReadOnlyList<string> ListLocalForwards() =>
+        _userForwards
+            .Where(f => f.IsStarted)
+            .Select(f => $"127.0.0.1:{f.BoundPort} → {f.Host}:{f.Port}")
+            .ToList();
+
+    public void StopAllLocalForwards()
+    {
+        foreach (var fwd in _userForwards.ToList())
+            StopForward(fwd);
+        _userForwards.Clear();
     }
 
     public void SendToTerminal(ReadOnlySpan<byte> data)
@@ -297,6 +329,10 @@ public sealed class ServerSession : IDisposable
         try { _shell?.Dispose(); } catch { /* ignore */ }
         _shell = null;
 
+        foreach (var fwd in _userForwards.ToList())
+            StopForward(fwd);
+        _userForwards.Clear();
+
         SafeDisconnect(_sftp);
         SafeDisconnect(_ssh);
         _sftp = null;
@@ -414,6 +450,19 @@ public sealed class ServerSession : IDisposable
             ep.ProxyUsername ?? string.Empty,
             ep.ProxyPassword ?? string.Empty,
             methods);
+    }
+
+    private void StopForward(ForwardedPortLocal fwd)
+    {
+        try
+        {
+            if (fwd.IsStarted)
+                fwd.Stop();
+        }
+        catch { /* ignore */ }
+
+        try { _ssh?.RemoveForwardedPort(fwd); } catch { /* ignore */ }
+        try { fwd.Dispose(); } catch { /* ignore */ }
     }
 
     private static void SafeDisconnect(BaseClient? client)
