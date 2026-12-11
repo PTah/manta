@@ -13,6 +13,7 @@ public partial class XtermHost : UserControl
 
     public event Action<string>? InputReceived;
     public event Action<int, int>? TerminalSizeChanged;
+    public event Action<string>? CwdChanged;
 
     public XtermHost()
     {
@@ -104,6 +105,14 @@ public partial class XtermHost : UserControl
             case "resize":
                 if (root.TryGetProperty("cols", out var cols) && root.TryGetProperty("rows", out var rows))
                     TerminalSizeChanged?.Invoke(cols.GetInt32(), rows.GetInt32());
+                break;
+            case "cwd":
+                if (root.TryGetProperty("path", out var path))
+                {
+                    var p = path.GetString();
+                    if (!string.IsNullOrWhiteSpace(p))
+                        CwdChanged?.Invoke(p);
+                }
                 break;
         }
     }

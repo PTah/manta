@@ -66,6 +66,26 @@
     term.onResize(() => notifySize());
     window.addEventListener('resize', () => safeFit());
 
+    // OSC 7: file://host/path or file:///path → cwd для SFTP-панели
+    try {
+      term.parser.registerOscHandler(7, data => {
+        try {
+          let raw = String(data || '');
+          let path = '';
+          if (raw.startsWith('file://')) {
+            const without = raw.slice('file://'.length);
+            const slash = without.indexOf('/');
+            path = slash >= 0 ? without.slice(slash) : without;
+            try { path = decodeURIComponent(path); } catch (_) { /* keep */ }
+          } else if (raw.startsWith('/')) {
+            path = raw;
+          }
+          if (path) post({ type: 'cwd', path });
+        } catch (_) { /* ignore */ }
+        return true;
+      });
+    } catch (_) { /* старый xterm без parser */ }
+
     function b64ToUint8(b64) {
       const bin = atob(b64);
       const out = new Uint8Array(bin.length);

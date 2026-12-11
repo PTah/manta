@@ -1,6 +1,7 @@
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
+using System.Windows.Threading;
 using Manta.Infrastructure.Ssh;
 using Manta.Models;
 using Manta.Services;
@@ -20,6 +21,10 @@ public partial class SshSessionView : UserControl, IDisposable, ISessionLiveStat
     private bool _disposed;
     private bool _explorerVisible = true;
     private bool _live;
+    private bool _navigatingFromTerminal;
+    private bool _reconnectScheduled;
+    private int _reconnectAttempt;
+    private DispatcherTimer? _cwdDebounce;
 
     public bool IsLive => _live;
     public event Action<bool>? ConnectionStateChanged;
@@ -36,6 +41,7 @@ public partial class SshSessionView : UserControl, IDisposable, ISessionLiveStat
         PathBox.Text = _remotePath;
         Terminal.InputReceived += OnInput;
         Terminal.TerminalSizeChanged += OnSize;
+        Terminal.CwdChanged += OnTerminalCwd;
         Loaded += OnLoadedOnce;
         Unloaded += (_, _) => PersistExplorerWidth();
     }
@@ -46,12 +52,15 @@ public partial class SshSessionView : UserControl, IDisposable, ISessionLiveStat
         await ConnectAsync();
     }
 
-    public async Task ConnectAsync()
+    public async Task ConnectAsync(bool fromAutoReconnect = false)
     {
         try
         {
+            _reconnectScheduled = false;
             SetLive(false);
-            SessionStatus.Text = $"Подключение к {_profile.Host}…";
+            SessionStatus.Text = fromAutoReconnect
+                ? $"Переподключение к {_profile.Host}… (попытка {_reconnectAttempt})"
+                : $"Подключение к {_profile.Host}…";
             TransferStatus.Text = string.Empty;
             DetachSession();
             _session = _factory.CreateSshSession(_profile);
@@ -62,16 +71,39 @@ public partial class SshSessionView : UserControl, IDisposable, ISessionLiveStat
             await _session.ConnectAsync(_cols, _rows);
             SessionStatus.Text = $"SSH {_profile.Username}@{_profile.Host}:{_profile.Port} · online";
             SetLive(true);
-            _remotePath = "/";
-            PathBox.Text = _remotePath;
+            _reconnectAttempt = 0;
+            if (!fromAutoReconnect)
+            {
+                _remotePath = "/";
+                PathBox.Text = _remotePath;
+            }
+
+            TryEnableOsc7Hint();
             await RefreshFilesAsync();
         }
         catch (Exception ex)
         {
             SetLive(false);
             SessionStatus.Text = $"Ошибка: {ex.Message}";
-            UiErrors.Show("Manta — SSH", "Не удалось подключиться.", ex, Window.GetWindow(this));
+            if (!fromAutoReconnect)
+                UiErrors.Show("Manta — SSH", "Не удалось подключиться.", ex, Window.GetWindow(this));
+            else
+                ScheduleAutoReconnect();
         }
+    }
+
+    private void TryEnableOsc7Hint()
+    {
+        if (!_settings.SyncExplorerWithTerminal || _session is null)
+            return;
+
+        // Мягкая подсказка bash/zsh: печатать OSC 7 перед каждым prompt (если ещё нет shell-integration).
+        const string snippet =
+            "if [ -n \"$BASH_VERSION\" ] || [ -n \"$ZSH_VERSION\" ]; then " +
+            "__manta_osc7(){ printf '\\033]7;file://%s%s\\033\\\\' \"${HOSTNAME:-localhost}\" \"$PWD\"; }; " +
+            "case \":${PROMPT_COMMAND}:\" in *:*__manta_osc7:*) ;; *) " +
+            "PROMPT_COMMAND=\"__manta_osc7${PROMPT_COMMAND:+;$PROMPT_COMMAND}\";; esac; fi\n";
+        _session.SendToTerminal(snippet);
     }
 
     private void SetLive(bool live)
@@ -121,7 +153,11 @@ public partial class SshSessionView : UserControl, IDisposable, ISessionLiveStat
         });
     }
 
-    private async void Reconnect_Click(object sender, RoutedEventArgs e) => await ConnectAsync();
+    private async void Reconnect_Click(object sender, RoutedEventArgs e)
+    {
+        _reconnectAttempt = 0;
+        await ConnectAsync();
+    }
 
     private void ToggleExplorer_Click(object sender, RoutedEventArgs e)
     {
@@ -195,16 +231,14 @@ public partial class SshSessionView : UserControl, IDisposable, ISessionLiveStat
 
         var trimmed = _remotePath.TrimEnd('/');
         var idx = trimmed.LastIndexOf('/');
-        _remotePath = idx <= 0 ? "/" : trimmed[..idx];
-        await RefreshFilesAsync();
+        await NavigateExplorerAsync(idx <= 0 ? "/" : trimmed[..idx], pushCd: true);
     }
 
     private async void PathBox_OnKeyDown(object sender, System.Windows.Input.KeyEventArgs e)
     {
         if (e.Key != Key.Enter)
             return;
-        _remotePath = NormalizeRemote(PathBox.Text);
-        await RefreshFilesAsync();
+        await NavigateExplorerAsync(NormalizeRemote(PathBox.Text), pushCd: true);
     }
 
     private async void FilesGrid_OnMouseDoubleClick(object sender, MouseButtonEventArgs e)
@@ -214,12 +248,63 @@ public partial class SshSessionView : UserControl, IDisposable, ISessionLiveStat
 
         if (item.IsDirectory)
         {
-            _remotePath = item.FullPath;
-            await RefreshFilesAsync();
+            await NavigateExplorerAsync(item.FullPath, pushCd: true);
             return;
         }
 
         await DownloadItemAsync(item);
+    }
+
+    private async Task NavigateExplorerAsync(string path, bool pushCd)
+    {
+        _remotePath = NormalizeRemote(path);
+        await RefreshFilesAsync();
+        if (pushCd && _settings.SyncExplorerWithTerminal && !_navigatingFromTerminal)
+            SendCdToTerminal(_remotePath);
+    }
+
+    private void SendCdToTerminal(string path)
+    {
+        if (_session is null || !_session.IsSshConnected)
+            return;
+        var escaped = path.Replace("'", "'\\''");
+        _session.SendToTerminal($"cd '{escaped}'\n");
+    }
+
+    private void OnTerminalCwd(string path)
+    {
+        if (!_settings.SyncExplorerWithTerminal || _disposed)
+            return;
+
+        var normalized = NormalizeRemote(path);
+        if (string.Equals(normalized, _remotePath, StringComparison.Ordinal))
+            return;
+
+        _cwdDebounce ??= new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(200) };
+        _cwdDebounce.Stop();
+        _cwdDebounce.Tick -= CwdDebounce_Tick;
+        _cwdDebounce.Tick += CwdDebounce_Tick;
+        _cwdDebounce.Tag = normalized;
+        _cwdDebounce.Start();
+    }
+
+    private async void CwdDebounce_Tick(object? sender, EventArgs e)
+    {
+        if (_cwdDebounce is null)
+            return;
+        _cwdDebounce.Stop();
+        if (_cwdDebounce.Tag is not string path)
+            return;
+
+        _navigatingFromTerminal = true;
+        try
+        {
+            await NavigateExplorerAsync(path, pushCd: false);
+        }
+        finally
+        {
+            _navigatingFromTerminal = false;
+        }
     }
 
     private async void Download_Click(object sender, RoutedEventArgs e)
@@ -242,6 +327,106 @@ public partial class SshSessionView : UserControl, IDisposable, ISessionLiveStat
             return;
 
         await UploadLocalFilesAsync(dlg.FileNames);
+    }
+
+    private async void Mkdir_Click(object sender, RoutedEventArgs e)
+    {
+        if (_session is null || !_session.IsSftpConnected)
+            return;
+
+        var dlg = new TextPromptWindow("Новый каталог", "Имя каталога:", "new-folder")
+        {
+            Owner = Window.GetWindow(this)
+        };
+        if (dlg.ShowDialog() != true)
+            return;
+
+        var name = dlg.Value.Replace('\\', '/').Trim('/');
+        if (name.Contains('/'))
+        {
+            UiErrors.Show("Manta — SFTP", "Укажите имя без слэшей.", owner: Window.GetWindow(this));
+            return;
+        }
+
+        try
+        {
+            var remote = CombineRemote(_remotePath, name);
+            TransferStatus.Text = $"Создание {remote}…";
+            await _session.CreateDirectoryAsync(remote);
+            TransferStatus.Text = $"Создано: {name}";
+            await RefreshFilesAsync();
+        }
+        catch (Exception ex)
+        {
+            TransferStatus.Text = $"mkdir: {ex.Message}";
+            UiErrors.Show("Manta — SFTP", "Не удалось создать каталог.", ex, Window.GetWindow(this));
+        }
+    }
+
+    private async void Rename_Click(object sender, RoutedEventArgs e)
+    {
+        if (_session is null || FilesGrid.SelectedItem is not RemoteFileItem item)
+            return;
+
+        var dlg = new TextPromptWindow("Переименовать", "Новое имя:", item.Name)
+        {
+            Owner = Window.GetWindow(this)
+        };
+        if (dlg.ShowDialog() != true)
+            return;
+
+        var name = dlg.Value.Replace('\\', '/').Trim('/');
+        if (string.IsNullOrWhiteSpace(name) || name.Contains('/'))
+        {
+            UiErrors.Show("Manta — SFTP", "Укажите имя без слэшей.", owner: Window.GetWindow(this));
+            return;
+        }
+
+        var newPath = CombineRemote(_remotePath, name);
+        if (string.Equals(newPath, item.FullPath, StringComparison.Ordinal))
+            return;
+
+        try
+        {
+            TransferStatus.Text = $"Переименование → {name}…";
+            await _session.RenameAsync(item.FullPath, newPath);
+            TransferStatus.Text = $"Переименовано: {name}";
+            await RefreshFilesAsync();
+        }
+        catch (Exception ex)
+        {
+            TransferStatus.Text = $"rename: {ex.Message}";
+            UiErrors.Show("Manta — SFTP", "Не удалось переименовать.", ex, Window.GetWindow(this));
+        }
+    }
+
+    private async void Delete_Click(object sender, RoutedEventArgs e)
+    {
+        if (_session is null || FilesGrid.SelectedItem is not RemoteFileItem item)
+            return;
+
+        var kind = item.IsDirectory ? "каталог" : "файл";
+        var answer = MessageBox.Show(
+            Window.GetWindow(this),
+            $"Удалить {kind} «{item.Name}»?",
+            "Manta — SFTP",
+            MessageBoxButton.YesNo,
+            MessageBoxImage.Warning);
+        if (answer != MessageBoxResult.Yes)
+            return;
+
+        try
+        {
+            TransferStatus.Text = $"Удаление {item.Name}…";
+            await _session.DeleteAsync(item.FullPath, item.IsDirectory);
+            TransferStatus.Text = $"Удалено: {item.Name}";
+            await RefreshFilesAsync();
+        }
+        catch (Exception ex)
+        {
+            TransferStatus.Text = $"delete: {ex.Message}";
+            UiErrors.Show("Manta — SFTP", "Не удалось удалить.", ex, Window.GetWindow(this));
+        }
     }
 
     private void Explorer_OnDragOver(object sender, System.Windows.DragEventArgs e)
@@ -296,8 +481,9 @@ public partial class SshSessionView : UserControl, IDisposable, ISessionLiveStat
             {
                 var name = Path.GetFileName(local);
                 var remote = CombineRemote(_remotePath, name);
-                TransferStatus.Text = $"Загрузка → {remote}";
-                await _session.UploadFileAsync(local, remote);
+                var progress = new Progress<double>(p =>
+                    TransferStatus.Text = $"Загрузка → {name} ({p:0}%)");
+                await _session.UploadFileAsync(local, remote, progress);
             }
 
             TransferStatus.Text = files.Count == 1
@@ -327,8 +513,9 @@ public partial class SshSessionView : UserControl, IDisposable, ISessionLiveStat
 
         try
         {
-            TransferStatus.Text = $"Скачивание {item.Name}…";
-            await _session.DownloadFileAsync(item.FullPath, dlg.FileName);
+            var progress = new Progress<double>(p =>
+                TransferStatus.Text = $"Скачивание {item.Name}… ({p:0}%)");
+            await _session.DownloadFileAsync(item.FullPath, dlg.FileName, progress);
             TransferStatus.Text = $"Скачано: {item.Name}";
         }
         catch (Exception ex)
@@ -354,7 +541,28 @@ public partial class SshSessionView : UserControl, IDisposable, ISessionLiveStat
                 return;
             SessionStatus.Text = "SSH отключён";
             SetLive(false);
+            ScheduleAutoReconnect();
         });
+
+    private void ScheduleAutoReconnect()
+    {
+        if (_disposed || !_settings.SshAutoReconnect || _reconnectScheduled)
+            return;
+
+        _reconnectScheduled = true;
+        _reconnectAttempt++;
+        var delaySec = Math.Min(30, 2 * _reconnectAttempt);
+        SessionStatus.Text = $"SSH отключён · авто-reconnect через {delaySec} с…";
+        var timer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(delaySec) };
+        timer.Tick += async (_, _) =>
+        {
+            timer.Stop();
+            if (_disposed || _live)
+                return;
+            await ConnectAsync(fromAutoReconnect: true);
+        };
+        timer.Start();
+    }
 
     private void OnInput(string data) => _session?.SendToTerminal(data);
 
@@ -398,9 +606,15 @@ public partial class SshSessionView : UserControl, IDisposable, ISessionLiveStat
         if (_disposed)
             return;
         _disposed = true;
+        if (_cwdDebounce is not null)
+        {
+            _cwdDebounce.Stop();
+            _cwdDebounce.Tick -= CwdDebounce_Tick;
+        }
         PersistExplorerWidth();
         Terminal.InputReceived -= OnInput;
         Terminal.TerminalSizeChanged -= OnSize;
+        Terminal.CwdChanged -= OnTerminalCwd;
         DetachSession();
     }
 }

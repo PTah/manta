@@ -7,17 +7,21 @@ public sealed class SessionFactory
 {
     private readonly CredentialStore _secrets;
     private readonly CredentialResolver _credentials;
+    private readonly AppSettings _settings;
 
-    public SessionFactory(CredentialStore secrets, VaultStore vault)
+    public SessionFactory(CredentialStore secrets, VaultStore vault, AppSettings settings)
     {
         _secrets = secrets;
         _credentials = new CredentialResolver(secrets, vault);
+        _settings = settings;
     }
 
     public ServerSession CreateSshSession(ConnectionProfile profile)
     {
         if (profile.Kind != ConnectionKind.Ssh)
             throw new InvalidOperationException("Профиль не SSH.");
+
+        var keepAlive = _settings.GetSshKeepAlive();
 
         if (profile.Auth == AuthKind.PrivateKey)
         {
@@ -26,7 +30,7 @@ public sealed class SessionFactory
 
             var keyBytes = File.ReadAllBytes(profile.PrivateKeyPath);
             var passphrase = _secrets.GetPassphrase(profile.Id);
-            return new ServerSession(profile.Host, profile.Port, profile.Username, keyBytes, passphrase);
+            return new ServerSession(profile.Host, profile.Port, profile.Username, keyBytes, passphrase, keepAlive);
         }
 
         var resolved = _credentials.ResolvePassword(profile);
@@ -38,6 +42,6 @@ public sealed class SessionFactory
         }
 
         AppLog.Info($"SSH credentials from {resolved.Source} for profile {profile.Id:N}");
-        return new ServerSession(profile.Host, profile.Port, profile.Username, resolved.Password);
+        return new ServerSession(profile.Host, profile.Port, profile.Username, resolved.Password, keepAlive);
     }
 }
