@@ -1,0 +1,95 @@
+<UserControl x:Class="Manta.Views.Sessions.FileManagerSessionView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <DockPanel>
+        <DockPanel DockPanel.Dock="Top" Margin="0,0,0,6" LastChildFill="True">
+            <Button DockPanel.Dock="Left" Content="Переподключить" Height="28" Padding="10,0" Margin="0,0,8,0"
+                    Click="Reconnect_Click" />
+            <Button DockPanel.Dock="Right" Content="+" Width="28" Height="28" Margin="4,0,0,0"
+                    ToolTip="Создать каталог на удалённой стороне" Click="Mkdir_Click" />
+            <TextBlock x:Name="SessionStatus" VerticalAlignment="Center" Text="Подключение…" />
+        </DockPanel>
+
+        <StatusBar DockPanel.Dock="Bottom">
+            <StatusBarItem>
+                <TextBlock x:Name="TransferStatus" Text="" />
+            </StatusBarItem>
+        </StatusBar>
+
+        <Grid>
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" MinWidth="180" />
+                <ColumnDefinition Width="4" />
+                <ColumnDefinition Width="*" MinWidth="180" />
+            </Grid.ColumnDefinitions>
+
+            <DockPanel Grid.Column="0" Margin="0,0,4,0">
+                <DockPanel DockPanel.Dock="Top" Margin="0,0,0,4" LastChildFill="True">
+                    <TextBlock DockPanel.Dock="Left" Text="Локально" FontWeight="SemiBold" VerticalAlignment="Center" Margin="0,0,6,0" />
+                    <Button DockPanel.Dock="Right" Content="↻" Width="28" Height="26" Margin="4,0,0,0" Click="RefreshLocal_Click" />
+                    <Button DockPanel.Dock="Right" Content=".." Width="28" Height="26" Margin="4,0,0,0" Click="LocalUp_Click" />
+                    <Button DockPanel.Dock="Right" Content="→" Width="28" Height="26" Margin="4,0,0,0"
+                            ToolTip="Загрузить на удалённую сторону" Click="CopyLocalToRemote_Click" />
+                    <TextBox x:Name="LocalPathBox" Height="26" Padding="4,0" VerticalContentAlignment="Center"
+                             KeyDown="LocalPathBox_OnKeyDown" />
+                </DockPanel>
+                <DataGrid x:Name="LocalFilesGrid"
+                          AutoGenerateColumns="False" IsReadOnly="True" CanUserAddRows="False"
+                          HeadersVisibility="Column" SelectionMode="Extended"
+                          Background="{DynamicResource App.BgElevated}"
+                          Foreground="{DynamicResource App.Fg}"
+                          BorderThickness="0"
+                          GridLinesVisibility="Horizontal"
+                          HorizontalGridLinesBrush="{DynamicResource App.Border}"
+                          MouseDoubleClick="LocalFilesGrid_OnMouseDoubleClick">
+                    <DataGrid.Columns>
+                        <DataGridTextColumn Header="Имя" Binding="{Binding Name}" Width="*" />
+                        <DataGridTextColumn Header="Тип" Binding="{Binding KindText}" Width="60" />
+                        <DataGridTextColumn Header="Размер" Binding="{Binding SizeText}" Width="70" />
+                    </DataGrid.Columns>
+                </DataGrid>
+            </DockPanel>
+
+            <GridSplitter Grid.Column="1" Width="4" HorizontalAlignment="Stretch"
+                          Background="{DynamicResource App.Border}" />
+
+            <DockPanel Grid.Column="2" Margin="4,0,0,0">
+                <DockPanel DockPanel.Dock="Top" Margin="0,0,0,4" LastChildFill="True">
+                    <TextBlock x:Name="RemoteLabel" DockPanel.Dock="Left" Text="Удалённо" FontWeight="SemiBold"
+                               VerticalAlignment="Center" Margin="0,0,6,0" />
+                    <Button DockPanel.Dock="Right" Content="↻" Width="28" Height="26" Margin="4,0,0,0" Click="RefreshRemote_Click" />
+                    <Button DockPanel.Dock="Right" Content=".." Width="28" Height="26" Margin="4,0,0,0" Click="RemoteUp_Click" />
+                    <Button DockPanel.Dock="Right" Content="←" Width="28" Height="26" Margin="4,0,0,0"
+                            ToolTip="Скачать локально" Click="CopyRemoteToLocal_Click" />
+                    <TextBox x:Name="RemotePathBox" Height="26" Padding="4,0" VerticalContentAlignment="Center"
+                             KeyDown="RemotePathBox_OnKeyDown" />
+                </DockPanel>
+                <DataGrid x:Name="RemoteFilesGrid"
+                          AutoGenerateColumns="False" IsReadOnly="True" CanUserAddRows="False"
+                          HeadersVisibility="Column" SelectionMode="Extended"
+                          Background="{DynamicResource App.BgElevated}"
+                          Foreground="{DynamicResource App.Fg}"
+                          BorderThickness="0"
+                          GridLinesVisibility="Horizontal"
+                          HorizontalGridLinesBrush="{DynamicResource App.Border}"
+                          MouseDoubleClick="RemoteFilesGrid_OnMouseDoubleClick">
+                    <DataGrid.Columns>
+                        <DataGridTextColumn Header="Имя" Binding="{Binding Name}" Width="*" />
+                        <DataGridTextColumn Header="Тип" Binding="{Binding KindText}" Width="60" />
+                        <DataGridTextColumn Header="Размер" Binding="{Binding SizeText}" Width="70" />
+                    </DataGrid.Columns>
+                    <DataGrid.ContextMenu>
+                        <ContextMenu>
+                            <MenuItem Header="← Скачать" Click="CopyRemoteToLocal_Click" />
+                            <MenuItem Header="Создать каталог…" Click="Mkdir_Click" />
+                            <MenuItem Header="Переименовать…" Click="Rename_Click" />
+                            <MenuItem Header="Удалить…" Click="Delete_Click" />
+                            <Separator />
+                            <MenuItem Header="Обновить" Click="RefreshRemote_Click" />
+                        </ContextMenu>
+                    </DataGrid.ContextMenu>
+                </DataGrid>
+            </DockPanel>
+        </Grid>
+    </DockPanel>
+</UserControl>

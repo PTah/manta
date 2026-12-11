@@ -81,6 +81,9 @@
                     <ComboBoxItem Content="Telnet" Tag="Telnet" />
                     <ComboBoxItem Content="Serial" Tag="Serial" />
                     <ComboBoxItem Content="VNC" Tag="Vnc" />
+                    <ComboBoxItem Content="FTP" Tag="Ftp" />
+                    <ComboBoxItem Content="SMB" Tag="Smb" />
+                    <ComboBoxItem Content="S3" Tag="S3" />
                 </ComboBox>
 
                 <StackPanel x:Name="RdpOptionsPanel" Margin="0,0,0,10">
@@ -134,6 +137,20 @@
                                Foreground="{DynamicResource App.FgDim}"
                                FontSize="11"
                                Text="Консоль коммутатора по USB-UART / COM. Хост ниже можно оставить пустым." />
+                </StackPanel>
+
+                <StackPanel x:Name="FmOptionsPanel" Visibility="Collapsed" Margin="0,0,0,10">
+                    <TextBlock x:Name="ShareLabel" Text="Share / Bucket" Margin="0,0,0,4" />
+                    <TextBox x:Name="ShareBox" Margin="0,0,0,8" />
+                    <TextBlock x:Name="SmbDomainLabel" Text="SMB домен (опц.)" Margin="0,0,0,4" Visibility="Collapsed" />
+                    <TextBox x:Name="SmbDomainBox" Margin="0,0,0,8" Visibility="Collapsed" />
+                    <CheckBox x:Name="FtpSslBox" Content="FTPS (explicit TLS)" Margin="0,0,0,8" Visibility="Collapsed" />
+                    <TextBlock x:Name="S3RegionLabel" Text="S3 Region" Margin="0,0,0,4" Visibility="Collapsed" />
+                    <TextBox x:Name="S3RegionBox" Margin="0,0,0,8" Text="us-east-1" Visibility="Collapsed" />
+                    <TextBlock x:Name="S3UrlLabel" Text="S3 endpoint (MinIO / custom, опц.)" Margin="0,0,0,4" Visibility="Collapsed" />
+                    <TextBox x:Name="S3UrlBox" Margin="0,0,0,4" Visibility="Collapsed" />
+                    <TextBlock TextWrapping="Wrap" FontSize="11" Foreground="{DynamicResource App.FgDim}"
+                               Text="FTP/SMB/S3 открывают dual-pane FM (локально | удалённо). Для S3: пользователь = Access Key, пароль = Secret Key; Host можно оставить s3 / пустым при AWS." />
                 </StackPanel>
 
                 <StackPanel x:Name="HostPortPanel">

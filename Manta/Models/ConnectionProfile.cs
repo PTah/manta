@@ -43,15 +43,30 @@ public sealed class ConnectionProfile
     public string Parity { get; set; } = "None";
     public string StopBits { get; set; } = "One";
 
+    /// <summary>SMB share или S3 bucket.</summary>
+    public string? ShareOrBucket { get; set; }
+    /// <summary>SMB: домен (опц.).</summary>
+    public string? SmbDomain { get; set; }
+    /// <summary>FTP: явный TLS (FTPS).</summary>
+    public bool FtpUseSsl { get; set; }
+    /// <summary>S3: регион (us-east-1…).</summary>
+    public string? S3Region { get; set; }
+    /// <summary>S3: кастомный endpoint (MinIO и т.п.).</summary>
+    public string? S3ServiceUrl { get; set; }
+
     public bool HasPasswordSecret { get; set; }
     public bool HasPassphraseSecret { get; set; }
     public DateTimeOffset UpdatedAt { get; set; } = DateTimeOffset.UtcNow;
 
     public string DisplayTitle =>
         string.IsNullOrWhiteSpace(Name)
-            ? Kind == ConnectionKind.Serial
-                ? (ComPort ?? Host)
-                : $"{Username}@{Host}:{Port}"
+            ? Kind switch
+            {
+                ConnectionKind.Serial => ComPort ?? Host,
+                ConnectionKind.S3 => ShareOrBucket ?? Host,
+                ConnectionKind.Smb => $"{Host}\\{ShareOrBucket}",
+                _ => string.IsNullOrEmpty(Username) ? $"{Host}:{Port}" : $"{Username}@{Host}:{Port}"
+            }
             : Name;
 
     public string KindLabel => Kind switch
@@ -61,6 +76,9 @@ public sealed class ConnectionProfile
         ConnectionKind.Telnet => "Telnet",
         ConnectionKind.Serial => "Serial",
         ConnectionKind.Vnc => "VNC",
+        ConnectionKind.Ftp => "FTP",
+        ConnectionKind.Smb => "SMB",
+        ConnectionKind.S3 => "S3",
         _ => Kind.ToString()
     };
 
@@ -70,6 +88,9 @@ public sealed class ConnectionProfile
         ConnectionKind.Ssh => 22,
         ConnectionKind.Telnet => 23,
         ConnectionKind.Vnc => 5900,
+        ConnectionKind.Ftp => 21,
+        ConnectionKind.Smb => 445,
+        ConnectionKind.S3 => 443,
         ConnectionKind.Serial => 0,
         _ => 22
     };
@@ -100,6 +121,11 @@ public sealed class ConnectionProfile
         DataBits = DataBits,
         Parity = Parity,
         StopBits = StopBits,
+        ShareOrBucket = ShareOrBucket,
+        SmbDomain = SmbDomain,
+        FtpUseSsl = FtpUseSsl,
+        S3Region = S3Region,
+        S3ServiceUrl = S3ServiceUrl,
         HasPasswordSecret = HasPasswordSecret,
         HasPassphraseSecret = HasPassphraseSecret,
         UpdatedAt = UpdatedAt

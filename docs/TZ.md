@@ -2,10 +2,10 @@
 
 Менеджер терминальных сессий RDP / SSH / SFTP для Windows.
 
-Версия документа: 0.4.1  
+Версия документа: 0.4.2  
 Дата: 2026-12-11  
 Платформа: Windows 10/11, .NET 8, C#, WPF  
-Статус: MVP; P0–P3 (v0.4.1); один TCP SFTP — ждёт API SSH.NET
+Статус: MVP; P0–P3 (v0.4.2); один TCP SFTP — ждёт API SSH.NET
 
 ---
 
@@ -16,6 +16,7 @@
 - **RDP** — через встроенный Microsoft RDP Client Control (MSTSC / `mstscax.dll`);
 - **SSH** — интерактивная консоль с полноценным эмулятором терминала;
 - **SFTP** — dual-pane FM (локальный диск | SFTP) + терминал справа;
+- **FTP / SMB / S3** — dual-pane FM-вкладка (локально | удалённо);
 - **Telnet / Serial** — консоль коммутаторов (TCP:23 / COM-UART);
 - **VNC** — нативный RFB-клиент во вкладке.
 
@@ -82,11 +83,11 @@
 
 14. **AI-панель** во вкладке SSH (§16): opt-in, confirm, redaction, OpenAI-compatible.
 
-### 3.6. P3 (v0.4.1)
+### 3.6. P3 (v0.4.1–0.4.2)
 
 15. **Telnet** и **Serial** (COM) для настройки оборудования по консоли.
 16. **VNC** во вкладке (VncLib).
-17. **Dual-pane FM**: локальный диск | SFTP, копирование ←/→.
+17. **Dual-pane FM**: локальный диск | SFTP (в SSH), плюс профили **FTP / SMB / S3** (отдельная FM-вкладка).
 18. **AI без confirm**: глобальный флаг `AutoExecuteCommands` (default off; consent на вкладке обязателен).
 
 ### 3.7. Отложено
@@ -249,7 +250,8 @@ Portable: `{app}\data`. Install: `%LocalAppData%\Manta`.
 | **P1** | Jump/proxy, vault→terminal, поиск, error log | v0.12 |
 | **P2** | Broadcast, макросы, tunnels, local shell, .rdp import | v0.13 |
 | **AI** | Opt-in панель у SSH (§16) | v0.14 |
-| **P3** | Telnet/Serial, VNC, dual-pane local\|SFTP, AI auto-run | v0.4.1 |
+| **P3** | Telnet/Serial, VNC, dual-pane, AI auto-run | v0.4.1 |
+| **P3 FM** | FTP / SMB / S3 dual-pane | v0.4.2 |
 | Один TCP SFTP | Ждёт public API SSH.NET | отложено |
 
 ---
@@ -275,7 +277,6 @@ Portable: `{app}\data`. Install: `%LocalAppData%\Manta`.
 
 ## 13. Вне объёма (пока)
 
-- FTP / SMB / S3 в dual-pane (поверх local|SFTP)
 - 3D topology / встроенные серверы
 - Linux/macOS клиент
 - Облачная синхронизация профилей

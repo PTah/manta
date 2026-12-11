@@ -93,6 +93,11 @@ public partial class ProfileEditWindow : Window
         SelectComboText(DataBitsBox, (Profile.DataBits <= 0 ? 8 : Profile.DataBits).ToString());
         SelectComboText(ParityBox, string.IsNullOrWhiteSpace(Profile.Parity) ? "None" : Profile.Parity);
         SelectComboText(StopBitsBox, string.IsNullOrWhiteSpace(Profile.StopBits) ? "One" : Profile.StopBits);
+        ShareBox.Text = Profile.ShareOrBucket ?? string.Empty;
+        SmbDomainBox.Text = Profile.SmbDomain ?? string.Empty;
+        FtpSslBox.IsChecked = Profile.FtpUseSsl;
+        S3RegionBox.Text = string.IsNullOrWhiteSpace(Profile.S3Region) ? "us-east-1" : Profile.S3Region;
+        S3UrlBox.Text = Profile.S3ServiceUrl ?? string.Empty;
 
         SelectProxyKind(Profile.ProxyKind);
         ProxyHostBox.Text = Profile.ProxyHost ?? string.Empty;
@@ -256,6 +261,9 @@ public partial class ProfileEditWindow : Window
                 "telnet" => ConnectionKind.Telnet,
                 "serial" => ConnectionKind.Serial,
                 "vnc" => ConnectionKind.Vnc,
+                "ftp" => ConnectionKind.Ftp,
+                "smb" => ConnectionKind.Smb,
+                "s3" => ConnectionKind.S3,
                 _ => ConnectionKind.Rdp
             };
         }
@@ -316,6 +324,12 @@ public partial class ProfileEditWindow : Window
         return fallback;
     }
 
+    private static void SetVis(UIElement? el, bool visible)
+    {
+        if (el is not null)
+            el.Visibility = visible ? Visibility.Visible : Visibility.Collapsed;
+    }
+
     private void AuthBox_OnSelectionChanged(object sender, SelectionChangedEventArgs e)
     {
         if (_ready)
@@ -336,8 +350,9 @@ public partial class ProfileEditWindow : Window
         var isSerial = kind == ConnectionKind.Serial;
         var isTelnet = kind == ConnectionKind.Telnet;
         var isVnc = kind == ConnectionKind.Vnc;
-        var needsUser = isRdp || isSsh || isVnc;
-        var needsPassword = isRdp || isSsh || isVnc;
+        var isFm = kind is ConnectionKind.Ftp or ConnectionKind.Smb or ConnectionKind.S3;
+        var needsUser = isRdp || isSsh || isVnc || isFm;
+        var needsPassword = isRdp || isSsh || isVnc || isFm;
 
         SshAuthPanel.Visibility = isSsh ? Visibility.Visible : Visibility.Collapsed;
         if (SshNetPanel is not null)
@@ -346,10 +361,31 @@ public partial class ProfileEditWindow : Window
             RdpOptionsPanel.Visibility = isRdp ? Visibility.Visible : Visibility.Collapsed;
         if (SerialOptionsPanel is not null)
             SerialOptionsPanel.Visibility = isSerial ? Visibility.Visible : Visibility.Collapsed;
+        if (FmOptionsPanel is not null)
+            FmOptionsPanel.Visibility = isFm ? Visibility.Visible : Visibility.Collapsed;
         if (HostPortPanel is not null)
             HostPortPanel.Visibility = isSerial ? Visibility.Collapsed : Visibility.Visible;
 
+        if (ShareLabel is not null)
+            ShareLabel.Text = kind == ConnectionKind.S3 ? "Bucket" : kind == ConnectionKind.Smb ? "Share" : "Начальный путь (опц.)";
+        var showShare = kind is ConnectionKind.Smb or ConnectionKind.S3;
+        if (ShareBox is not null)
+            ShareBox.Visibility = showShare || kind == ConnectionKind.Ftp ? Visibility.Visible : Visibility.Collapsed;
+        if (ShareLabel is not null)
+            ShareLabel.Visibility = ShareBox?.Visibility ?? Visibility.Collapsed;
+        SetVis(SmbDomainLabel, kind == ConnectionKind.Smb);
+        SetVis(SmbDomainBox, kind == ConnectionKind.Smb);
+        SetVis(FtpSslBox, kind == ConnectionKind.Ftp);
+        SetVis(S3RegionLabel, kind == ConnectionKind.S3);
+        SetVis(S3RegionBox, kind == ConnectionKind.S3);
+        SetVis(S3UrlLabel, kind == ConnectionKind.S3);
+        SetVis(S3UrlBox, kind == ConnectionKind.S3);
+
         UserBox.IsEnabled = needsUser || isTelnet;
+        if (kind == ConnectionKind.S3 && UserBox is not null)
+            PasswordLabel.Text = "Secret Key (пусто — не менять)";
+        else if (PasswordLabel is not null)
+            PasswordLabel.Text = "Пароль (оставьте пустым, чтобы не менять)";
         PasswordLabel.Visibility = needsPassword ? Visibility.Visible : Visibility.Collapsed;
         PasswordBox.Visibility = needsPassword ? Visibility.Visible : Visibility.Collapsed;
         ClearPasswordBox.Visibility = needsPassword ? Visibility.Visible : Visibility.Collapsed;
@@ -358,7 +394,7 @@ public partial class ProfileEditWindow : Window
         var def = ConnectionProfile.DefaultPort(kind).ToString();
         if (!isSerial)
         {
-            var known = new HashSet<string>(StringComparer.Ordinal) { "22", "23", "3389", "5900", "0" };
+            var known = new HashSet<string>(StringComparer.Ordinal) { "22", "23", "21", "445", "443", "3389", "5900", "0" };
             if (string.IsNullOrWhiteSpace(PortBox.Text) || known.Contains(PortBox.Text.Trim()))
                 PortBox.Text = def;
         }
@@ -501,16 +537,30 @@ public partial class ProfileEditWindow : Window
                 return;
             }
         }
-        else if (string.IsNullOrWhiteSpace(HostBox.Text))
+        else if (kind != ConnectionKind.S3 && string.IsNullOrWhiteSpace(HostBox.Text))
         {
             MessageBox.Show(this, "Укажите хост.", "Manta", MessageBoxButton.OK, MessageBoxImage.Warning);
             return;
         }
 
-        if (kind is ConnectionKind.Rdp or ConnectionKind.Ssh or ConnectionKind.Vnc
+        if ((kind is ConnectionKind.Rdp or ConnectionKind.Ssh or ConnectionKind.Vnc
+                or ConnectionKind.Ftp or ConnectionKind.Smb or ConnectionKind.S3)
             && string.IsNullOrWhiteSpace(UserBox.Text))
         {
-            MessageBox.Show(this, "Укажите пользователя.", "Manta", MessageBoxButton.OK, MessageBoxImage.Warning);
+            MessageBox.Show(this, kind == ConnectionKind.S3 ? "Укажите Access Key (пользователь)." : "Укажите пользователя.",
+                "Manta", MessageBoxButton.OK, MessageBoxImage.Warning);
+            return;
+        }
+
+        if (kind == ConnectionKind.Smb && string.IsNullOrWhiteSpace(ShareBox.Text))
+        {
+            MessageBox.Show(this, "Укажите SMB share.", "Manta", MessageBoxButton.OK, MessageBoxImage.Warning);
+            return;
+        }
+
+        if (kind == ConnectionKind.S3 && string.IsNullOrWhiteSpace(ShareBox.Text))
+        {
+            MessageBox.Show(this, "Укажите S3 bucket.", "Manta", MessageBoxButton.OK, MessageBoxImage.Warning);
             return;
         }
 
@@ -529,9 +579,16 @@ public partial class ProfileEditWindow : Window
         Profile.Kind = kind;
         Profile.Host = kind == ConnectionKind.Serial
             ? (ComPortBox.Text ?? string.Empty).Trim()
-            : HostBox.Text.Trim();
+            : kind == ConnectionKind.S3 && string.IsNullOrWhiteSpace(HostBox.Text)
+                ? "s3.amazonaws.com"
+                : HostBox.Text.Trim();
         Profile.Port = port;
         Profile.Username = string.IsNullOrWhiteSpace(UserBox.Text) ? string.Empty : UserBox.Text.Trim();
+        Profile.ShareOrBucket = string.IsNullOrWhiteSpace(ShareBox.Text) ? null : ShareBox.Text.Trim();
+        Profile.SmbDomain = string.IsNullOrWhiteSpace(SmbDomainBox.Text) ? null : SmbDomainBox.Text.Trim();
+        Profile.FtpUseSsl = FtpSslBox.IsChecked == true;
+        Profile.S3Region = string.IsNullOrWhiteSpace(S3RegionBox.Text) ? null : S3RegionBox.Text.Trim();
+        Profile.S3ServiceUrl = string.IsNullOrWhiteSpace(S3UrlBox.Text) ? null : S3UrlBox.Text.Trim();
         Profile.Auth = kind == ConnectionKind.Ssh && AuthBox.SelectedIndex == 1
             ? AuthKind.PrivateKey
             : AuthKind.Password;
@@ -588,7 +645,8 @@ public partial class ProfileEditWindow : Window
             return;
         }
 
-        if (kind is ConnectionKind.Rdp or ConnectionKind.Ssh or ConnectionKind.Vnc
+        if ((kind is ConnectionKind.Rdp or ConnectionKind.Ssh or ConnectionKind.Vnc
+                or ConnectionKind.Ftp or ConnectionKind.Smb or ConnectionKind.S3)
             && Profile.VaultCredentialId is Guid vaultId)
         {
             var entry = _vault.All.FirstOrDefault(v => v.Id == vaultId);
