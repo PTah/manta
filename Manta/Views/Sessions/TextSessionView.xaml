@@ -1,0 +1,24 @@
+<UserControl x:Class="Manta.Views.Sessions.TextSessionView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:term="clr-namespace:Manta.Views.Terminal">
+    <DockPanel>
+        <DockPanel DockPanel.Dock="Top" Margin="0,0,0,6" LastChildFill="True">
+            <Button DockPanel.Dock="Left"
+                    Content="Переподключить"
+                    Height="28"
+                    Padding="10,0"
+                    Margin="0,0,8,0"
+                    Click="Reconnect_Click" />
+            <TextBlock x:Name="SessionStatus"
+                       VerticalAlignment="Center"
+                       Text="Подключение…" />
+        </DockPanel>
+        <StatusBar DockPanel.Dock="Bottom">
+            <StatusBarItem>
+                <TextBlock x:Name="SizeStatus" Text="" />
+            </StatusBarItem>
+        </StatusBar>
+        <term:XtermHost x:Name="Terminal" Margin="0,0,0,2" />
+    </DockPanel>
+</UserControl>

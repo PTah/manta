@@ -16,7 +16,7 @@ public sealed class ConnectionProfile
     public Guid? VaultCredentialId { get; set; }
 
     /// <summary>
-    /// Иконка: null = по типу (RDP/SSH); builtin:linux; custom:{guid}.
+    /// Иконка: null = по типу (RDP/SSH/…); builtin:linux; custom:{guid}.
     /// </summary>
     public string? IconId { get; set; }
 
@@ -36,14 +36,43 @@ public sealed class ConnectionProfile
     /// <summary>SSH: профиль jump-хоста (другой SSH-профиль).</summary>
     public Guid? JumpProfileId { get; set; }
 
+    /// <summary>Serial: COM-порт (например COM3).</summary>
+    public string? ComPort { get; set; }
+    public int BaudRate { get; set; } = 9600;
+    public int DataBits { get; set; } = 8;
+    public string Parity { get; set; } = "None";
+    public string StopBits { get; set; } = "One";
+
     public bool HasPasswordSecret { get; set; }
     public bool HasPassphraseSecret { get; set; }
     public DateTimeOffset UpdatedAt { get; set; } = DateTimeOffset.UtcNow;
 
     public string DisplayTitle =>
-        string.IsNullOrWhiteSpace(Name) ? $"{Username}@{Host}:{Port}" : Name;
+        string.IsNullOrWhiteSpace(Name)
+            ? Kind == ConnectionKind.Serial
+                ? (ComPort ?? Host)
+                : $"{Username}@{Host}:{Port}"
+            : Name;
 
-    public string KindLabel => Kind == ConnectionKind.Rdp ? "RDP" : "SSH";
+    public string KindLabel => Kind switch
+    {
+        ConnectionKind.Rdp => "RDP",
+        ConnectionKind.Ssh => "SSH",
+        ConnectionKind.Telnet => "Telnet",
+        ConnectionKind.Serial => "Serial",
+        ConnectionKind.Vnc => "VNC",
+        _ => Kind.ToString()
+    };
+
+    public static int DefaultPort(ConnectionKind kind) => kind switch
+    {
+        ConnectionKind.Rdp => 3389,
+        ConnectionKind.Ssh => 22,
+        ConnectionKind.Telnet => 23,
+        ConnectionKind.Vnc => 5900,
+        ConnectionKind.Serial => 0,
+        _ => 22
+    };
 
     public ConnectionProfile Clone() => new()
     {
@@ -66,6 +95,11 @@ public sealed class ConnectionProfile
         ProxyUsername = ProxyUsername,
         HasProxyPasswordSecret = HasProxyPasswordSecret,
         JumpProfileId = JumpProfileId,
+        ComPort = ComPort,
+        BaudRate = BaudRate,
+        DataBits = DataBits,
+        Parity = Parity,
+        StopBits = StopBits,
         HasPasswordSecret = HasPasswordSecret,
         HasPassphraseSecret = HasPassphraseSecret,
         UpdatedAt = UpdatedAt

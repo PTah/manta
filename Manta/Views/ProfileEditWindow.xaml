@@ -78,6 +78,9 @@
                 <ComboBox x:Name="KindBox" Margin="0,0,0,10" SelectionChanged="KindBox_OnSelectionChanged">
                     <ComboBoxItem Content="RDP" Tag="Rdp" IsSelected="True" />
                     <ComboBoxItem Content="SSH" Tag="Ssh" />
+                    <ComboBoxItem Content="Telnet" Tag="Telnet" />
+                    <ComboBoxItem Content="Serial" Tag="Serial" />
+                    <ComboBoxItem Content="VNC" Tag="Vnc" />
                 </ComboBox>
 
                 <StackPanel x:Name="RdpOptionsPanel" Margin="0,0,0,10">
@@ -96,11 +99,50 @@
                                Text="Drop файлов на окно RDP → буфер + Ctrl+V в текущую папку удалённого проводника. Либо откройте \tsclient\E\… в сессии. Обратно: Copy в RDP → Paste локально." />
                 </StackPanel>
 
-                <TextBlock Text="Хост" Margin="0,0,0,4" />
-                <TextBox x:Name="HostBox" Margin="0,0,0,10" />
+                <StackPanel x:Name="SerialOptionsPanel" Visibility="Collapsed" Margin="0,0,0,10">
+                    <TextBlock Text="COM-порт" Margin="0,0,0,4" />
+                    <DockPanel Margin="0,0,0,8">
+                        <Button DockPanel.Dock="Right" Content="↻" Width="32" Margin="6,0,0,0"
+                                Click="RefreshComPorts_Click" ToolTip="Обновить список COM" />
+                        <ComboBox x:Name="ComPortBox" IsEditable="True" />
+                    </DockPanel>
+                    <TextBlock Text="Baud rate" Margin="0,0,0,4" />
+                    <ComboBox x:Name="BaudBox" IsEditable="True" Margin="0,0,0,8">
+                        <ComboBoxItem Content="9600" IsSelected="True" />
+                        <ComboBoxItem Content="19200" />
+                        <ComboBoxItem Content="38400" />
+                        <ComboBoxItem Content="57600" />
+                        <ComboBoxItem Content="115200" />
+                    </ComboBox>
+                    <TextBlock Text="Data bits / Parity / Stop bits" Margin="0,0,0,4" />
+                    <StackPanel Orientation="Horizontal" Margin="0,0,0,4">
+                        <ComboBox x:Name="DataBitsBox" Width="70" Margin="0,0,8,0">
+                            <ComboBoxItem Content="7" />
+                            <ComboBoxItem Content="8" IsSelected="True" />
+                        </ComboBox>
+                        <ComboBox x:Name="ParityBox" Width="90" Margin="0,0,8,0">
+                            <ComboBoxItem Content="None" IsSelected="True" />
+                            <ComboBoxItem Content="Odd" />
+                            <ComboBoxItem Content="Even" />
+                        </ComboBox>
+                        <ComboBox x:Name="StopBitsBox" Width="90">
+                            <ComboBoxItem Content="One" IsSelected="True" />
+                            <ComboBoxItem Content="Two" />
+                        </ComboBox>
+                    </StackPanel>
+                    <TextBlock TextWrapping="Wrap"
+                               Foreground="{DynamicResource App.FgDim}"
+                               FontSize="11"
+                               Text="Консоль коммутатора по USB-UART / COM. Хост ниже можно оставить пустым." />
+                </StackPanel>
 
-                <TextBlock Text="Порт" Margin="0,0,0,4" />
-                <TextBox x:Name="PortBox" Margin="0,0,0,10" Text="3389" />
+                <StackPanel x:Name="HostPortPanel">
+                    <TextBlock x:Name="HostLabel" Text="Хост" Margin="0,0,0,4" />
+                    <TextBox x:Name="HostBox" Margin="0,0,0,10" />
+
+                    <TextBlock x:Name="PortLabel" Text="Порт" Margin="0,0,0,4" />
+                    <TextBox x:Name="PortBox" Margin="0,0,0,10" Text="3389" />
+                </StackPanel>
 
                 <TextBlock Text="Учётка из хранилища" Margin="0,0,0,4" />
                 <DockPanel Margin="0,0,0,4">

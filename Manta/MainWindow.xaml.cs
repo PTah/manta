@@ -546,9 +546,13 @@ public partial class MainWindow : Window
                 return true;
             }
 
-            UserControl view = profile.Kind == ConnectionKind.Ssh
-                ? new SshSessionView(profile, _sessions, _knownHosts, _settings, _macros)
-                : new RdpSessionView(profile, _secrets, _vault);
+            UserControl view = profile.Kind switch
+            {
+                ConnectionKind.Ssh => new SshSessionView(profile, _sessions, _knownHosts, _settings, _macros),
+                ConnectionKind.Telnet or ConnectionKind.Serial => new TextSessionView(profile),
+                ConnectionKind.Vnc => new VncSessionView(profile, _secrets, _vault),
+                _ => new RdpSessionView(profile, _secrets, _vault)
+            };
 
             var title = $"{profile.KindLabel}: {profile.DisplayTitle}";
             var header = new TextBlock

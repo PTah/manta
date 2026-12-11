@@ -1,3 +1,4 @@
+using System.IO.Ports;
 using System.Windows;
 using System.Windows.Controls;
 using Manta.Models;
@@ -78,7 +79,7 @@ public partial class ProfileEditWindow : Window
         HostBox.Text = Profile.Host;
         PortBox.Text = Profile.Port > 0
             ? Profile.Port.ToString()
-            : (Profile.Kind == ConnectionKind.Rdp ? "3389" : "22");
+            : ConnectionProfile.DefaultPort(Profile.Kind).ToString();
         UserBox.Text = Profile.Username;
         KeyPathBox.Text = Profile.PrivateKeyPath ?? string.Empty;
 
@@ -86,6 +87,12 @@ public partial class ProfileEditWindow : Window
         AuthBox.SelectedIndex = Profile.Auth == AuthKind.PrivateKey ? 1 : 0;
         RdpClipboardBox.IsChecked = Profile.RdpRedirectClipboard;
         RdpDrivesBox.IsChecked = Profile.RdpRedirectDrives;
+        RefreshComPorts();
+        ComPortBox.Text = Profile.ComPort ?? string.Empty;
+        BaudBox.Text = (Profile.BaudRate <= 0 ? 9600 : Profile.BaudRate).ToString();
+        SelectComboText(DataBitsBox, (Profile.DataBits <= 0 ? 8 : Profile.DataBits).ToString());
+        SelectComboText(ParityBox, string.IsNullOrWhiteSpace(Profile.Parity) ? "None" : Profile.Parity);
+        SelectComboText(StopBitsBox, string.IsNullOrWhiteSpace(Profile.StopBits) ? "One" : Profile.StopBits);
 
         SelectProxyKind(Profile.ProxyKind);
         ProxyHostBox.Text = Profile.ProxyHost ?? string.Empty;
@@ -151,7 +158,7 @@ public partial class ProfileEditWindow : Window
     private void RefreshIconUi()
     {
         var draft = Profile.Clone();
-        draft.Kind = IsRdpSelected() ? ConnectionKind.Rdp : ConnectionKind.Ssh;
+        draft.Kind = SelectedKind();
         IconPreview.Source = ProfileIconService.Resolve(draft);
 
         var id = ProfileIconService.NormalizeIconId(Profile.IconId);
@@ -227,22 +234,32 @@ public partial class ProfileEditWindow : Window
 
     private void SelectKind(ConnectionKind kind)
     {
+        var want = kind.ToString();
         foreach (ComboBoxItem item in KindBox.Items)
         {
-            if (item.Tag is string tag &&
-                string.Equals(tag, kind == ConnectionKind.Rdp ? "Rdp" : "Ssh", StringComparison.OrdinalIgnoreCase))
+            if (item.Tag is string tag && string.Equals(tag, want, StringComparison.OrdinalIgnoreCase))
             {
                 KindBox.SelectedItem = item;
                 return;
             }
         }
+        KindBox.SelectedIndex = 0;
     }
 
-    private bool IsRdpSelected()
+    private ConnectionKind SelectedKind()
     {
         if (KindBox.SelectedItem is ComboBoxItem { Tag: string tag })
-            return string.Equals(tag, "Rdp", StringComparison.OrdinalIgnoreCase);
-        return true;
+        {
+            return tag.ToLowerInvariant() switch
+            {
+                "ssh" => ConnectionKind.Ssh,
+                "telnet" => ConnectionKind.Telnet,
+                "serial" => ConnectionKind.Serial,
+                "vnc" => ConnectionKind.Vnc,
+                _ => ConnectionKind.Rdp
+            };
+        }
+        return ConnectionKind.Rdp;
     }
 
     private void KindBox_OnSelectionChanged(object sender, SelectionChangedEventArgs e)
@@ -252,6 +269,51 @@ public partial class ProfileEditWindow : Window
         UpdateVisibility();
         if (ProfileIconService.NormalizeIconId(Profile.IconId) is null)
             RefreshIconUi();
+    }
+
+    private void RefreshComPorts_Click(object sender, RoutedEventArgs e) => RefreshComPorts();
+
+    private void RefreshComPorts()
+    {
+        if (ComPortBox is null)
+            return;
+        var current = ComPortBox.Text;
+        ComPortBox.Items.Clear();
+        try
+        {
+            foreach (var p in SerialPort.GetPortNames().OrderBy(x => x, StringComparer.OrdinalIgnoreCase))
+                ComPortBox.Items.Add(p);
+        }
+        catch { /* ignore */ }
+        ComPortBox.Text = current;
+    }
+
+    private static void SelectComboText(ComboBox box, string value)
+    {
+        foreach (var item in box.Items)
+        {
+            var text = item switch
+            {
+                ComboBoxItem cbi => cbi.Content?.ToString(),
+                string s => s,
+                _ => item?.ToString()
+            };
+            if (string.Equals(text, value, StringComparison.OrdinalIgnoreCase))
+            {
+                box.SelectedItem = item;
+                return;
+            }
+        }
+        box.Text = value;
+    }
+
+    private static string ComboText(ComboBox box, string fallback)
+    {
+        if (box.SelectedItem is ComboBoxItem { Content: not null } cbi)
+            return cbi.Content.ToString()!.Trim();
+        if (!string.IsNullOrWhiteSpace(box.Text))
+            return box.Text.Trim();
+        return fallback;
     }
 
     private void AuthBox_OnSelectionChanged(object sender, SelectionChangedEventArgs e)
@@ -268,23 +330,41 @@ public partial class ProfileEditWindow : Window
             PassphraseBox is null || ClearPassphraseBox is null)
             return;
 
-        var isRdp = IsRdpSelected();
-        SshAuthPanel.Visibility = isRdp ? Visibility.Collapsed : Visibility.Visible;
+        var kind = SelectedKind();
+        var isSsh = kind == ConnectionKind.Ssh;
+        var isRdp = kind == ConnectionKind.Rdp;
+        var isSerial = kind == ConnectionKind.Serial;
+        var isTelnet = kind == ConnectionKind.Telnet;
+        var isVnc = kind == ConnectionKind.Vnc;
+        var needsUser = isRdp || isSsh || isVnc;
+        var needsPassword = isRdp || isSsh || isVnc;
+
+        SshAuthPanel.Visibility = isSsh ? Visibility.Visible : Visibility.Collapsed;
         if (SshNetPanel is not null)
-            SshNetPanel.Visibility = isRdp ? Visibility.Collapsed : Visibility.Visible;
+            SshNetPanel.Visibility = isSsh ? Visibility.Visible : Visibility.Collapsed;
         if (RdpOptionsPanel is not null)
             RdpOptionsPanel.Visibility = isRdp ? Visibility.Visible : Visibility.Collapsed;
+        if (SerialOptionsPanel is not null)
+            SerialOptionsPanel.Visibility = isSerial ? Visibility.Visible : Visibility.Collapsed;
+        if (HostPortPanel is not null)
+            HostPortPanel.Visibility = isSerial ? Visibility.Collapsed : Visibility.Visible;
+
+        UserBox.IsEnabled = needsUser || isTelnet;
+        PasswordLabel.Visibility = needsPassword ? Visibility.Visible : Visibility.Collapsed;
+        PasswordBox.Visibility = needsPassword ? Visibility.Visible : Visibility.Collapsed;
+        ClearPasswordBox.Visibility = needsPassword ? Visibility.Visible : Visibility.Collapsed;
         UpdateProxyFieldsVisibility();
 
-        if (isRdp)
+        var def = ConnectionProfile.DefaultPort(kind).ToString();
+        if (!isSerial)
         {
-            if (string.IsNullOrWhiteSpace(PortBox.Text) || PortBox.Text == "22")
-                PortBox.Text = "3389";
-            return;
+            var known = new HashSet<string>(StringComparer.Ordinal) { "22", "23", "3389", "5900", "0" };
+            if (string.IsNullOrWhiteSpace(PortBox.Text) || known.Contains(PortBox.Text.Trim()))
+                PortBox.Text = def;
         }
 
-        if (PortBox.Text == "3389")
-            PortBox.Text = "22";
+        if (!isSsh)
+            return;
 
         var keyAuth = AuthBox.SelectedIndex == 1;
         var keyVis = keyAuth ? Visibility.Visible : Visibility.Collapsed;
@@ -411,26 +491,50 @@ public partial class ProfileEditWindow : Window
 
     private void Save_Click(object sender, RoutedEventArgs e)
     {
-        if (string.IsNullOrWhiteSpace(HostBox.Text) || string.IsNullOrWhiteSpace(UserBox.Text))
+        var kind = SelectedKind();
+        if (kind == ConnectionKind.Serial)
         {
-            MessageBox.Show(this, "Укажите хост и пользователя.", "Manta", MessageBoxButton.OK, MessageBoxImage.Warning);
+            var com = (ComPortBox.Text ?? string.Empty).Trim();
+            if (string.IsNullOrWhiteSpace(com))
+            {
+                MessageBox.Show(this, "Укажите COM-порт.", "Manta", MessageBoxButton.OK, MessageBoxImage.Warning);
+                return;
+            }
+        }
+        else if (string.IsNullOrWhiteSpace(HostBox.Text))
+        {
+            MessageBox.Show(this, "Укажите хост.", "Manta", MessageBoxButton.OK, MessageBoxImage.Warning);
             return;
         }
 
-        if (!int.TryParse(PortBox.Text.Trim(), out var port) || port is < 1 or > 65535)
+        if (kind is ConnectionKind.Rdp or ConnectionKind.Ssh or ConnectionKind.Vnc
+            && string.IsNullOrWhiteSpace(UserBox.Text))
         {
-            MessageBox.Show(this, "Некорректный порт.", "Manta", MessageBoxButton.OK, MessageBoxImage.Warning);
+            MessageBox.Show(this, "Укажите пользователя.", "Manta", MessageBoxButton.OK, MessageBoxImage.Warning);
             return;
         }
 
-        var isRdp = IsRdpSelected();
+        var port = ConnectionProfile.DefaultPort(kind);
+        if (kind != ConnectionKind.Serial)
+        {
+            if (!int.TryParse(PortBox.Text.Trim(), out port) || port is < 1 or > 65535)
+            {
+                MessageBox.Show(this, "Некорректный порт.", "Manta", MessageBoxButton.OK, MessageBoxImage.Warning);
+                return;
+            }
+        }
+
         Profile.Name = NameBox.Text.Trim();
         Profile.Category = string.IsNullOrWhiteSpace(CategoryBox.Text) ? null : CategoryBox.Text.Trim();
-        Profile.Kind = isRdp ? ConnectionKind.Rdp : ConnectionKind.Ssh;
-        Profile.Host = HostBox.Text.Trim();
+        Profile.Kind = kind;
+        Profile.Host = kind == ConnectionKind.Serial
+            ? (ComPortBox.Text ?? string.Empty).Trim()
+            : HostBox.Text.Trim();
         Profile.Port = port;
-        Profile.Username = UserBox.Text.Trim();
-        Profile.Auth = isRdp || AuthBox.SelectedIndex == 0 ? AuthKind.Password : AuthKind.PrivateKey;
+        Profile.Username = string.IsNullOrWhiteSpace(UserBox.Text) ? string.Empty : UserBox.Text.Trim();
+        Profile.Auth = kind == ConnectionKind.Ssh && AuthBox.SelectedIndex == 1
+            ? AuthKind.PrivateKey
+            : AuthKind.Password;
         Profile.PrivateKeyPath = Profile.Auth == AuthKind.PrivateKey
             ? (string.IsNullOrWhiteSpace(KeyPathBox.Text) ? null : KeyPathBox.Text.Trim())
             : null;
@@ -442,7 +546,17 @@ public partial class ProfileEditWindow : Window
         Profile.RdpRedirectClipboard = RdpClipboardBox.IsChecked == true;
         Profile.RdpRedirectDrives = RdpDrivesBox.IsChecked == true;
 
-        if (!isRdp)
+        Profile.ComPort = kind == ConnectionKind.Serial ? (ComPortBox.Text ?? string.Empty).Trim() : null;
+        if (!int.TryParse(ComboText(BaudBox, "9600"), out var baud) || baud <= 0)
+            baud = 9600;
+        Profile.BaudRate = baud;
+        if (!int.TryParse(ComboText(DataBitsBox, "8"), out var dataBits))
+            dataBits = 8;
+        Profile.DataBits = dataBits;
+        Profile.Parity = ComboText(ParityBox, "None");
+        Profile.StopBits = ComboText(StopBitsBox, "One");
+
+        if (kind == ConnectionKind.Ssh)
         {
             Profile.ProxyKind = SelectedProxyKind();
             Profile.ProxyHost = string.IsNullOrWhiteSpace(ProxyHostBox.Text) ? null : ProxyHostBox.Text.Trim();
@@ -474,7 +588,8 @@ public partial class ProfileEditWindow : Window
             return;
         }
 
-        if (Profile.VaultCredentialId is Guid vaultId)
+        if (kind is ConnectionKind.Rdp or ConnectionKind.Ssh or ConnectionKind.Vnc
+            && Profile.VaultCredentialId is Guid vaultId)
         {
             var entry = _vault.All.FirstOrDefault(v => v.Id == vaultId);
             if (entry is null)

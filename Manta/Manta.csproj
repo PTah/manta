@@ -10,7 +10,8 @@
     <UseWindowsForms>true</UseWindowsForms>
     <RootNamespace>Manta</RootNamespace>
     <AssemblyName>Manta</AssemblyName>
-    <Version>0.4.0</Version>
+    <Version>0.4.1</Version>
+    <SuppressTfmSupportBuildWarnings>true</SuppressTfmSupportBuildWarnings>
     <ApplicationTitle>Manta</ApplicationTitle>
     <StartupObject>Manta.Program</StartupObject>
     <ApplicationIcon>Assets\app.ico</ApplicationIcon>
@@ -20,8 +21,11 @@
     <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.2903.40" />
     <PackageReference Include="SSH.NET" Version="2026.0.1" />
     <PackageReference Include="Svg" Version="3.4.7" />
+    <PackageReference Include="System.IO.Ports" Version="8.0.0" />
     <PackageReference Include="System.Security.Cryptography.ProtectedData" Version="8.0.0" />
     <PackageReference Include="System.Text.Encoding.CodePages" Version="8.0.0" />
+    <PackageReference Include="VncLib" Version="2.0.0" />
+    <PackageReference Include="VncLib.Wpf" Version="2.0.0" />
     <PackageReference Include="WPF-UI" Version="4.0.3" />
   </ItemGroup>
 

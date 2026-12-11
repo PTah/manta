@@ -53,41 +53,24 @@
                     Padding="10,0"
                     Margin="0,0,6,0"
                     Click="ToggleAi_Click"
-                    ToolTip="Панель ИИ (opt-in, confirm команд)" />
-            <Button DockPanel.Dock="Right"
-                    Content="↻"
-                    Width="28"
-                    Height="28"
-                    Margin="4,0,0,0"
-                    ToolTip="Обновить список"
-                    Click="RefreshFiles_Click" />
+                    ToolTip="Панель ИИ (opt-in; auto-run — в Настройках)" />
             <Button DockPanel.Dock="Right"
                     Content="+"
                     Width="28"
                     Height="28"
                     Margin="4,0,0,0"
-                    ToolTip="Создать каталог…"
+                    ToolTip="Создать каталог на SFTP…"
                     Click="Mkdir_Click" />
             <Button DockPanel.Dock="Right"
                     Content="⇅"
                     Width="28"
                     Height="28"
                     Margin="4,0,0,0"
-                    ToolTip="Загрузить файл…"
+                    ToolTip="Загрузить файл на SFTP…"
                     Click="Upload_Click" />
-            <Button DockPanel.Dock="Right"
-                    Content=".."
-                    Width="28"
-                    Height="28"
-                    Margin="4,0,0,0"
-                    ToolTip="Вверх на уровень"
-                    Click="UpDir_Click" />
-            <TextBox x:Name="PathBox"
-                     Height="28"
-                     Padding="6,0"
-                     VerticalContentAlignment="Center"
-                     KeyDown="PathBox_OnKeyDown"
-                     ToolTip="Текущий путь на сервере" />
+            <TextBlock VerticalAlignment="Center"
+                       Foreground="{DynamicResource App.FgDim}"
+                       Text="dual-pane: локально | SFTP" />
         </DockPanel>
 
         <StatusBar DockPanel.Dock="Bottom">
@@ -112,42 +95,113 @@
             <Border x:Name="ExplorerPanel"
                     Grid.Column="0"
                     Margin="0,0,4,0"
-                    AllowDrop="True"
-                    DragOver="Explorer_OnDragOver"
-                    Drop="Explorer_OnDrop"
                     Background="Transparent">
-                <DataGrid x:Name="FilesGrid"
-                          AutoGenerateColumns="False"
-                          IsReadOnly="True"
-                          CanUserAddRows="False"
-                          HeadersVisibility="Column"
-                          SelectionMode="Single"
-                          Background="{DynamicResource App.BgElevated}"
-                          Foreground="{DynamicResource App.Fg}"
-                          BorderThickness="0"
-                          GridLinesVisibility="Horizontal"
-                          HorizontalGridLinesBrush="{DynamicResource App.Border}"
-                          AllowDrop="True"
-                          DragOver="Explorer_OnDragOver"
-                          Drop="Explorer_OnDrop"
-                          MouseDoubleClick="FilesGrid_OnMouseDoubleClick">
-                    <DataGrid.Columns>
-                        <DataGridTextColumn Header="Имя" Binding="{Binding Name}" Width="*" />
-                        <DataGridTextColumn Header="Тип" Binding="{Binding KindText}" Width="70" />
-                        <DataGridTextColumn Header="Размер" Binding="{Binding SizeText}" Width="80" />
-                    </DataGrid.Columns>
-                    <DataGrid.ContextMenu>
-                        <ContextMenu>
-                            <MenuItem Header="Скачать…" Click="Download_Click" />
-                            <MenuItem Header="Загрузить…" Click="Upload_Click" />
-                            <MenuItem Header="Создать каталог…" Click="Mkdir_Click" />
-                            <MenuItem Header="Переименовать…" Click="Rename_Click" />
-                            <MenuItem Header="Удалить…" Click="Delete_Click" />
-                            <Separator />
-                            <MenuItem Header="Обновить" Click="RefreshFiles_Click" />
-                        </ContextMenu>
-                    </DataGrid.ContextMenu>
-                </DataGrid>
+                <Grid>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="*" MinHeight="80" />
+                        <RowDefinition Height="4" />
+                        <RowDefinition Height="*" MinHeight="80" />
+                    </Grid.RowDefinitions>
+
+                    <!-- Local -->
+                    <DockPanel Grid.Row="0">
+                        <DockPanel DockPanel.Dock="Top" Margin="0,0,0,4" LastChildFill="True">
+                            <TextBlock DockPanel.Dock="Left" Text="Локально" VerticalAlignment="Center" Margin="0,0,6,0"
+                                       FontWeight="SemiBold" />
+                            <Button DockPanel.Dock="Right" Content="↻" Width="28" Height="26" Margin="4,0,0,0"
+                                    ToolTip="Обновить локально" Click="RefreshLocal_Click" />
+                            <Button DockPanel.Dock="Right" Content=".." Width="28" Height="26" Margin="4,0,0,0"
+                                    ToolTip="Вверх" Click="LocalUp_Click" />
+                            <Button DockPanel.Dock="Right" Content="→" Width="28" Height="26" Margin="4,0,0,0"
+                                    ToolTip="Загрузить выделенное на сервер" Click="CopyLocalToRemote_Click" />
+                            <TextBox x:Name="LocalPathBox" Height="26" Padding="4,0"
+                                     VerticalContentAlignment="Center"
+                                     KeyDown="LocalPathBox_OnKeyDown" />
+                        </DockPanel>
+                        <DataGrid x:Name="LocalFilesGrid"
+                                  AutoGenerateColumns="False"
+                                  IsReadOnly="True"
+                                  CanUserAddRows="False"
+                                  HeadersVisibility="Column"
+                                  SelectionMode="Extended"
+                                  Background="{DynamicResource App.BgElevated}"
+                                  Foreground="{DynamicResource App.Fg}"
+                                  BorderThickness="0"
+                                  GridLinesVisibility="Horizontal"
+                                  HorizontalGridLinesBrush="{DynamicResource App.Border}"
+                                  MouseDoubleClick="LocalFilesGrid_OnMouseDoubleClick">
+                            <DataGrid.Columns>
+                                <DataGridTextColumn Header="Имя" Binding="{Binding Name}" Width="*" />
+                                <DataGridTextColumn Header="Тип" Binding="{Binding KindText}" Width="60" />
+                                <DataGridTextColumn Header="Размер" Binding="{Binding SizeText}" Width="70" />
+                            </DataGrid.Columns>
+                            <DataGrid.ContextMenu>
+                                <ContextMenu>
+                                    <MenuItem Header="Загрузить на сервер →" Click="CopyLocalToRemote_Click" />
+                                    <MenuItem Header="Обновить" Click="RefreshLocal_Click" />
+                                </ContextMenu>
+                            </DataGrid.ContextMenu>
+                        </DataGrid>
+                    </DockPanel>
+
+                    <GridSplitter Grid.Row="1" Height="4" HorizontalAlignment="Stretch"
+                                  Background="{DynamicResource App.Border}" />
+
+                    <!-- Remote SFTP -->
+                    <DockPanel Grid.Row="2"
+                               AllowDrop="True"
+                               DragOver="Explorer_OnDragOver"
+                               Drop="Explorer_OnDrop"
+                               Background="Transparent">
+                        <DockPanel DockPanel.Dock="Top" Margin="0,0,0,4" LastChildFill="True">
+                            <TextBlock DockPanel.Dock="Left" Text="SFTP" VerticalAlignment="Center" Margin="0,0,6,0"
+                                       FontWeight="SemiBold" />
+                            <Button DockPanel.Dock="Right" Content="↻" Width="28" Height="26" Margin="4,0,0,0"
+                                    ToolTip="Обновить SFTP" Click="RefreshFiles_Click" />
+                            <Button DockPanel.Dock="Right" Content=".." Width="28" Height="26" Margin="4,0,0,0"
+                                    ToolTip="Вверх" Click="UpDir_Click" />
+                            <Button DockPanel.Dock="Right" Content="←" Width="28" Height="26" Margin="4,0,0,0"
+                                    ToolTip="Скачать выделенное локально" Click="CopyRemoteToLocal_Click" />
+                            <TextBox x:Name="PathBox" Height="26" Padding="4,0"
+                                     VerticalContentAlignment="Center"
+                                     KeyDown="PathBox_OnKeyDown"
+                                     ToolTip="Текущий путь на сервере" />
+                        </DockPanel>
+                        <DataGrid x:Name="FilesGrid"
+                                  AutoGenerateColumns="False"
+                                  IsReadOnly="True"
+                                  CanUserAddRows="False"
+                                  HeadersVisibility="Column"
+                                  SelectionMode="Extended"
+                                  Background="{DynamicResource App.BgElevated}"
+                                  Foreground="{DynamicResource App.Fg}"
+                                  BorderThickness="0"
+                                  GridLinesVisibility="Horizontal"
+                                  HorizontalGridLinesBrush="{DynamicResource App.Border}"
+                                  AllowDrop="True"
+                                  DragOver="Explorer_OnDragOver"
+                                  Drop="Explorer_OnDrop"
+                                  MouseDoubleClick="FilesGrid_OnMouseDoubleClick">
+                            <DataGrid.Columns>
+                                <DataGridTextColumn Header="Имя" Binding="{Binding Name}" Width="*" />
+                                <DataGridTextColumn Header="Тип" Binding="{Binding KindText}" Width="60" />
+                                <DataGridTextColumn Header="Размер" Binding="{Binding SizeText}" Width="70" />
+                            </DataGrid.Columns>
+                            <DataGrid.ContextMenu>
+                                <ContextMenu>
+                                    <MenuItem Header="← Скачать локально" Click="CopyRemoteToLocal_Click" />
+                                    <MenuItem Header="Скачать как…" Click="Download_Click" />
+                                    <MenuItem Header="Загрузить…" Click="Upload_Click" />
+                                    <MenuItem Header="Создать каталог…" Click="Mkdir_Click" />
+                                    <MenuItem Header="Переименовать…" Click="Rename_Click" />
+                                    <MenuItem Header="Удалить…" Click="Delete_Click" />
+                                    <Separator />
+                                    <MenuItem Header="Обновить" Click="RefreshFiles_Click" />
+                                </ContextMenu>
+                            </DataGrid.ContextMenu>
+                        </DataGrid>
+                    </DockPanel>
+                </Grid>
             </Border>
 
             <GridSplitter x:Name="ExplorerSplitter"

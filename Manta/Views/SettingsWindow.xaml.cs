@@ -48,6 +48,7 @@ public partial class SettingsWindow : Window
 
         var ai = new AiConfigStore().Load();
         AiEnabledBox.IsChecked = ai.EnabledGlobally;
+        AiAutoBox.IsChecked = ai.AutoExecuteCommands;
         AiEndpointBox.Text = ai.Endpoint;
         AiModelBox.Text = ai.Model;
         AiContextBox.Text = ai.MaxContextChars.ToString();
@@ -477,6 +478,7 @@ public partial class SettingsWindow : Window
         var aiStore = new AiConfigStore();
         var ai = aiStore.Load();
         ai.EnabledGlobally = AiEnabledBox.IsChecked == true;
+        ai.AutoExecuteCommands = AiAutoBox.IsChecked == true;
         ai.Endpoint = AiEndpointBox.Text.Trim();
         ai.Model = AiModelBox.Text.Trim();
         if (int.TryParse(AiContextBox.Text.Trim(), out var ctx))
