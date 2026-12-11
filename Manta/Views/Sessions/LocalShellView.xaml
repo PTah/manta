@@ -1,0 +1,34 @@
+<UserControl x:Class="Manta.Views.Sessions.LocalShellView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:term="clr-namespace:Manta.Views.Terminal">
+    <DockPanel>
+        <DockPanel DockPanel.Dock="Top" Margin="0,0,0,6" LastChildFill="False">
+            <TextBlock x:Name="SessionStatus"
+                       VerticalAlignment="Center"
+                       Text="Локальная оболочка…" />
+            <Button DockPanel.Dock="Right"
+                    Content="Перезапустить"
+                    Height="28"
+                    Padding="10,0"
+                    Margin="8,0,0,0"
+                    Click="Restart_Click" />
+            <ComboBox x:Name="ShellBox"
+                      DockPanel.Dock="Right"
+                      Width="140"
+                      Height="28"
+                      Margin="8,0,0,0"
+                      SelectionChanged="ShellBox_OnSelectionChanged">
+                <ComboBoxItem Content="PowerShell" Tag="powershell" IsSelected="True" />
+                <ComboBoxItem Content="cmd" Tag="cmd" />
+                <ComboBoxItem Content="pwsh" Tag="pwsh" />
+            </ComboBox>
+        </DockPanel>
+        <StatusBar DockPanel.Dock="Bottom">
+            <StatusBarItem>
+                <TextBlock x:Name="SizeStatus" Text="" />
+            </StatusBarItem>
+        </StatusBar>
+        <term:XtermHost x:Name="Terminal" Margin="0,0,0,2" />
+    </DockPanel>
+</UserControl>

@@ -310,6 +310,52 @@ public partial class SettingsWindow : Window
         }
     }
 
+    private void ImportRdp_Click(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            var dlg = new Microsoft.Win32.OpenFileDialog
+            {
+                Title = "Импорт .rdp",
+                Filter = "Remote Desktop (*.rdp)|*.rdp|Все файлы|*.*"
+            };
+            if (dlg.ShowDialog(this) != true)
+                return;
+
+            var profile = RdpFileReader.TryParse(dlg.FileName);
+            if (profile is null)
+            {
+                MessageBox.Show(this, "Не удалось разобрать файл (нужен full address).", "Manta",
+                    MessageBoxButton.OK, MessageBoxImage.Warning);
+                return;
+            }
+
+            var dup = _profiles.All.Any(p =>
+                p.Kind == ConnectionKind.Rdp &&
+                string.Equals(p.Host, profile.Host, StringComparison.OrdinalIgnoreCase) &&
+                p.Port == profile.Port &&
+                string.Equals(p.Username, profile.Username, StringComparison.OrdinalIgnoreCase));
+            if (dup)
+            {
+                RdpImportStatus.Text = "уже есть такой профиль";
+                MessageBox.Show(this, "Профиль с таким хостом/пользователем уже есть.", "Manta",
+                    MessageBoxButton.OK, MessageBoxImage.Information);
+                return;
+            }
+
+            _profiles.Upsert(profile, password: null, passphrase: null, clearPassword: false, clearPassphrase: false);
+            _onProfilesChanged?.Invoke();
+            RdpImportStatus.Text = $"добавлен: {profile.DisplayTitle}";
+            MessageBox.Show(this, $"Импортирован RDP:\n{profile.DisplayTitle}\n{profile.Host}:{profile.Port}",
+                "Manta — .rdp", MessageBoxButton.OK, MessageBoxImage.Information);
+        }
+        catch (Exception ex)
+        {
+            AppLog.Error("RDP import failed", ex);
+            MessageBox.Show(this, ex.Message, "Manta", MessageBoxButton.OK, MessageBoxImage.Error);
+        }
+    }
+
     private void RefreshVault()
     {
         _vault.Reload();

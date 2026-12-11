@@ -1,3 +1,4 @@
+using System.Text;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
@@ -8,12 +9,13 @@ using Manta.Services;
 
 namespace Manta.Views.Sessions;
 
-public partial class SshSessionView : UserControl, IDisposable, ISessionLiveStatus
+public partial class SshSessionView : UserControl, IDisposable, ISessionLiveStatus, IBroadcastTarget
 {
     private readonly ConnectionProfile _profile;
     private readonly SessionFactory _factory;
     private readonly KnownHostsStore _knownHosts;
     private readonly AppSettings _settings;
+    private readonly MacroStore _macros;
     private ServerSession? _session;
     private string _remotePath = "/";
     private int _cols = 80;
@@ -24,22 +26,27 @@ public partial class SshSessionView : UserControl, IDisposable, ISessionLiveStat
     private bool _navigatingFromTerminal;
     private bool _reconnectScheduled;
     private int _reconnectAttempt;
+    private bool _recording;
+    private readonly StringBuilder _recordBuffer = new();
     private DispatcherTimer? _cwdDebounce;
 
     public bool IsLive => _live;
+    public bool CanBroadcast => _live && _session?.IsSshConnected == true;
     public event Action<bool>? ConnectionStateChanged;
 
     public SshSessionView(
         ConnectionProfile profile,
         SessionFactory factory,
         KnownHostsStore knownHosts,
-        AppSettings settings)
+        AppSettings settings,
+        MacroStore? macros = null)
     {
         InitializeComponent();
         _profile = profile;
         _factory = factory;
         _knownHosts = knownHosts;
         _settings = settings;
+        _macros = macros ?? new MacroStore();
         _explorerVisible = settings.ExplorerVisible;
         ApplyExplorerLayout(settings.ExplorerWidth);
         PathBox.Text = _remotePath;
@@ -115,8 +122,109 @@ public partial class SshSessionView : UserControl, IDisposable, ISessionLiveStat
             return;
         }
 
-        _session.SendToTerminal(password);
+        InjectRaw(password);
         TransferStatus.Text = "Пароль отправлен в терминал";
+    }
+
+    public void BroadcastLine(string line)
+    {
+        if (!CanBroadcast)
+            return;
+        var text = line.EndsWith('\n') ? line : line + "\n";
+        InjectRaw(text);
+    }
+
+    private void InjectRaw(string text)
+    {
+        if (_recording)
+            _recordBuffer.Append(text);
+        _session?.SendToTerminal(text);
+    }
+
+    private void Record_Click(object sender, RoutedEventArgs e)
+    {
+        if (_recording)
+        {
+            _recording = false;
+            RecordButton.Content = "●";
+            RecordButton.ClearValue(Control.ForegroundProperty);
+            var body = _recordBuffer.ToString();
+            _recordBuffer.Clear();
+            if (string.IsNullOrWhiteSpace(body))
+            {
+                TransferStatus.Text = "Запись пуста";
+                return;
+            }
+
+            var nameDlg = new TextPromptWindow("Сохранить макрос", "Имя макроса:", $"macro-{DateTime.Now:HHmmss}")
+            {
+                Owner = Window.GetWindow(this)
+            };
+            if (nameDlg.ShowDialog() != true)
+            {
+                TransferStatus.Text = "Запись отменена";
+                return;
+            }
+
+            _macros.Upsert(new MacroEntry { Name = nameDlg.Value, Body = body });
+            TransferStatus.Text = $"Макрос «{nameDlg.Value}» сохранён";
+            return;
+        }
+
+        _recording = true;
+        _recordBuffer.Clear();
+        RecordButton.Content = "■";
+        RecordButton.Foreground = System.Windows.Media.Brushes.OrangeRed;
+        TransferStatus.Text = "Запись макроса…";
+    }
+
+    private void Tunnel_Click(object sender, RoutedEventArgs e)
+    {
+        if (_session?.IsSshConnected != true)
+        {
+            UiErrors.Show("Manta — tunnel", "SSH не подключён.", owner: Window.GetWindow(this));
+            return;
+        }
+
+        var existing = _session.ListLocalForwards();
+        var hint = existing.Count == 0
+            ? "Формат: localPort:remoteHost:remotePort\nПример: 8080:127.0.0.1:80\nlocalPort=0 — любой свободный."
+            : "Уже открыто:\n" + string.Join("\n", existing) + "\n\nНовый (local:host:port) или stop — закрыть все:";
+
+        var dlg = new TextPromptWindow("Port-forward", hint, "0:127.0.0.1:80")
+        {
+            Owner = Window.GetWindow(this)
+        };
+        if (dlg.ShowDialog() != true)
+            return;
+
+        var value = dlg.Value.Trim();
+        if (string.Equals(value, "stop", StringComparison.OrdinalIgnoreCase))
+        {
+            _session.StopAllLocalForwards();
+            TransferStatus.Text = "Все forward закрыты";
+            return;
+        }
+
+        var parts = value.Split(':');
+        if (parts.Length < 3 ||
+            !uint.TryParse(parts[0], out var localPort) ||
+            !uint.TryParse(parts[^1], out var remotePort))
+        {
+            UiErrors.Show("Manta — tunnel", "Ожидается localPort:remoteHost:remotePort", owner: Window.GetWindow(this));
+            return;
+        }
+
+        var remoteHost = string.Join(':', parts.Skip(1).Take(parts.Length - 2));
+        try
+        {
+            var desc = _session.StartLocalForward(localPort, remoteHost, remotePort);
+            TransferStatus.Text = "Tunnel: " + desc;
+        }
+        catch (Exception ex)
+        {
+            UiErrors.Show("Manta — tunnel", "Не удалось открыть forward.", ex, Window.GetWindow(this));
+        }
     }
 
     private void TryEnableOsc7Hint()
@@ -591,7 +699,7 @@ public partial class SshSessionView : UserControl, IDisposable, ISessionLiveStat
         timer.Start();
     }
 
-    private void OnInput(string data) => _session?.SendToTerminal(data);
+    private void OnInput(string data) => InjectRaw(data);
 
     private void OnSize(int cols, int rows)
     {

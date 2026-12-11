@@ -94,6 +94,22 @@
                     </StackPanel>
                 </GroupBox>
 
+                <GroupBox Header="Импорт .rdp" Padding="10" Margin="0,0,0,12">
+                    <StackPanel>
+                        <TextBlock TextWrapping="Wrap"
+                                   Margin="0,0,0,8"
+                                   Foreground="{DynamicResource App.FgMuted}"
+                                   Text="Файл Remote Desktop (.rdp): full address, username, clipboard/drives. Пароль не импортируется." />
+                        <StackPanel Orientation="Horizontal">
+                            <Button Content="Выбрать .rdp…" Width="130" Margin="0,0,8,0" Click="ImportRdp_Click" />
+                            <TextBlock x:Name="RdpImportStatus"
+                                       VerticalAlignment="Center"
+                                       Foreground="{DynamicResource App.FgDim}"
+                                       TextWrapping="Wrap" />
+                        </StackPanel>
+                    </StackPanel>
+                </GroupBox>
+
                 <GroupBox Header="Хранилище логинов и паролей (DPAPI)" Padding="10" Margin="0,0,0,12">
                     <DockPanel MinHeight="160">
                         <TextBlock DockPanel.Dock="Top"

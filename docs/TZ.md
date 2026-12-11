@@ -5,7 +5,7 @@
 Версия документа: 0.3.1  
 Дата: 2026-12-11  
 Платформа: Windows 10/11, .NET 8, C#, WPF  
-Статус: MVP; P0 — v0.11; P1 (proxy/jump/поиск/vault insert/error log) — v0.12
+Статус: MVP; P0 — v0.11; P1 — v0.12; P2 — v0.13
 
 ---
 
@@ -72,10 +72,13 @@
 11. Jump-хост (профиль SSH) и SOCKS5/HTTP proxy.
 12. Вставка пароля из vault в терминал; поиск профилей; журнал ошибок подключений.
 
-### 3.4. Далее
+### 3.4. P2 (v0.13)
 
-13. Один TCP: SFTP-канал на том же `SshClient` (SSH.NET пока без API — два клиента).
-14. Broadcast / макросы / port-forward / локальная вкладка shell.
+13. Broadcast на все SSH; макросы (запись/replay); local port-forward; локальная оболочка; импорт `.rdp`.
+
+### 3.5. Далее
+
+14. Один TCP: SFTP на том же `SshClient` (когда API позволит).
 15. **AI-панель** во вкладке SSH (см. §16).
 
 ---
@@ -232,8 +235,8 @@ Portable: `{app}\data`. Install: `%LocalAppData%\Manta`.
 | 0–5 | MVP: UI, DPAPI, SSH/xterm, SFTP list/up/down, RDP, reconnect, installer | ✓ |
 | **P0** | Keepalive, SFTP mkdir/rename/delete + progress + .part, cwd sync | v0.11 |
 | **P1** | Jump/proxy, vault→terminal, поиск, error log | v0.12 |
-| P2 | Broadcast, макросы, tunnels, local shell, .rdp import; один TCP SFTP | план |
-| **AI** | Opt-in панель у SSH (§16) | после P1 |
+| **P2** | Broadcast, макросы, tunnels, local shell, .rdp import | v0.13 |
+| **AI** | Opt-in панель у SSH (§16) | план |
 
 ---
 

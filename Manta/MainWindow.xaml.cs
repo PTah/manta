@@ -22,6 +22,7 @@ public partial class MainWindow : Window
     private readonly SessionFactory _sessions;
     private readonly KnownHostsStore _knownHosts = new();
     private readonly OpenSessionsStore _openSessions = new();
+    private readonly MacroStore _macros = new();
     private readonly AppSettings _settings;
     private bool _restoring;
     private bool _persistReady;
@@ -103,6 +104,71 @@ public partial class MainWindow : Window
     {
         var dlg = new ConnectionErrorsWindow { Owner = this };
         dlg.ShowDialog();
+    }
+
+    private void LocalShell_Click(object sender, RoutedEventArgs e)
+    {
+        var view = new LocalShellView();
+        var id = Guid.NewGuid();
+        var title = "Local shell";
+        var header = new TextBlock
+        {
+            Text = title,
+            Foreground = LiveTabBrush(),
+            VerticalAlignment = VerticalAlignment.Center
+        };
+        var tab = new TabItem { Header = header, Content = view, Tag = id };
+        view.ConnectionStateChanged += isLive =>
+            Dispatcher.BeginInvoke(() => ApplyTabLiveState(header, title, isLive));
+        ApplyTabLiveState(header, title, view.IsLive);
+        SessionsTabs.Items.Add(tab);
+        SessionsTabs.SelectedItem = tab;
+        RefreshStatusBar();
+    }
+
+    private void Broadcast_Click(object sender, RoutedEventArgs e)
+    {
+        var targets = SessionsTabs.Items.OfType<TabItem>()
+            .Select(t => t.Content)
+            .OfType<IBroadcastTarget>()
+            .Where(t => t.CanBroadcast)
+            .ToList();
+        if (targets.Count == 0)
+        {
+            UiErrors.Show("Manta — broadcast", "Нет открытых живых SSH-сессий.", owner: this);
+            return;
+        }
+
+        var dlg = new TextPromptWindow(
+            "Broadcast",
+            $"Команда для {targets.Count} SSH-вкладок:",
+            "")
+        {
+            Owner = this
+        };
+        if (dlg.ShowDialog() != true)
+            return;
+
+        foreach (var t in targets)
+            t.BroadcastLine(dlg.Value);
+        StatusText.Text = $"Broadcast → {targets.Count} SSH";
+    }
+
+    private void Macros_Click(object sender, RoutedEventArgs e)
+    {
+        var dlg = new MacrosWindow(_macros) { Owner = this };
+        if (dlg.ShowDialog() != true || !dlg.RunRequested || dlg.Selected is null)
+            return;
+
+        var target = (SessionsTabs.SelectedItem as TabItem)?.Content as IBroadcastTarget;
+        if (target is null || !target.CanBroadcast)
+        {
+            UiErrors.Show("Manta — макрос", "Выберите вкладку с живой SSH-сессией.", owner: this);
+            return;
+        }
+
+        target.BroadcastLine(dlg.Selected.Body.TrimEnd('\n', '\r'));
+        StatusText.Text = $"Макрос «{dlg.Selected.Name}» выполнен";
     }
 
     private void RefreshProfiles()
@@ -481,7 +547,7 @@ public partial class MainWindow : Window
             }
 
             UserControl view = profile.Kind == ConnectionKind.Ssh
-                ? new SshSessionView(profile, _sessions, _knownHosts, _settings)
+                ? new SshSessionView(profile, _sessions, _knownHosts, _settings, _macros)
                 : new RdpSessionView(profile, _secrets, _vault);
 
             var title = $"{profile.KindLabel}: {profile.DisplayTitle}";
