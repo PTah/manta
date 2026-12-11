@@ -279,7 +279,7 @@ Portable: `{app}\data`. Install: `%LocalAppData%\Manta`.
 - Эталон: `https://github.com/PTah/manta`
 - Зеркала: home, github (sanitize)
 - UI/docs: русский
-- SemVer; осмысленный патч +0.0.1; заметный набор фич — minor
+- Версии: см. `docs/versioning.md` — с 0.4.0 схема `0.N.0` / `0.N.1…0.N.9` → `0.(N+1).1`
 - Релиз: portable zip + install zip + setup.exe + `.sha256`
 
 ---

@@ -106,7 +106,12 @@ public sealed class UpdateService
                                && !string.IsNullOrEmpty(info.LocalHash)
                                && !string.Equals(info.RemoteHash, info.LocalHash, StringComparison.OrdinalIgnoreCase);
 
-            info.Available = cmp > 0 || buildDiffers;
+            // /releases/latest — источник истины (сброс схемы 0.14 → 0.4.0: числово «ниже», но канал новее).
+            var different = !string.Equals(
+                NormalizeVersion(info.Latest!),
+                NormalizeVersion(info.Current),
+                StringComparison.OrdinalIgnoreCase);
+            info.Available = cmp > 0 || buildDiffers || (different && cmp < 0);
             info.SameVersion = cmp == 0 && buildDiffers;
             return info;
         }
@@ -247,11 +252,16 @@ public sealed class UpdateService
         return 0;
     }
 
-    private static List<int> ParseVersion(string s)
+    public static string NormalizeVersion(string s)
     {
         s = s.Trim().TrimStart('v', 'V');
         var cut = s.IndexOfAny(['-', '+']);
-        if (cut >= 0) s = s[..cut];
+        return cut >= 0 ? s[..cut] : s;
+    }
+
+    private static List<int> ParseVersion(string s)
+    {
+        s = NormalizeVersion(s);
         var parts = s.Split('.', StringSplitOptions.RemoveEmptyEntries);
         var list = new List<int>();
         foreach (var p in parts)
