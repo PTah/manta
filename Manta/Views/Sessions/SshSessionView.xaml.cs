@@ -29,7 +29,11 @@ public partial class SshSessionView : UserControl, IDisposable, ISessionLiveStat
     public bool IsLive => _live;
     public event Action<bool>? ConnectionStateChanged;
 
-    public SshSessionView(ConnectionProfile profile, SessionFactory factory, KnownHostsStore knownHosts, AppSettings settings)
+    public SshSessionView(
+        ConnectionProfile profile,
+        SessionFactory factory,
+        KnownHostsStore knownHosts,
+        AppSettings settings)
     {
         InitializeComponent();
         _profile = profile;
@@ -85,11 +89,34 @@ public partial class SshSessionView : UserControl, IDisposable, ISessionLiveStat
         {
             SetLive(false);
             SessionStatus.Text = $"Ошибка: {ex.Message}";
+            ConnectionErrorLog.Add(_profile.DisplayTitle, $"{_profile.Host}:{_profile.Port}", "SSH", ex.Message);
             if (!fromAutoReconnect)
                 UiErrors.Show("Manta — SSH", "Не удалось подключиться.", ex, Window.GetWindow(this));
             else
                 ScheduleAutoReconnect();
         }
+    }
+
+    private void InsertPassword_Click(object sender, RoutedEventArgs e)
+    {
+        if (_session is null || !_session.IsSshConnected)
+        {
+            UiErrors.Show("Manta — SSH", "Нет активной SSH-сессии.", owner: Window.GetWindow(this));
+            return;
+        }
+
+        var password = _factory.ResolveSessionPassword(_profile);
+        if (string.IsNullOrEmpty(password))
+        {
+            UiErrors.Show(
+                "Manta — SSH",
+                "Пароль не найден в vault и в секретах профиля.",
+                owner: Window.GetWindow(this));
+            return;
+        }
+
+        _session.SendToTerminal(password);
+        TransferStatus.Text = "Пароль отправлен в терминал";
     }
 
     private void TryEnableOsc7Hint()

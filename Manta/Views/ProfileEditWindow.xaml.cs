@@ -16,13 +16,16 @@ public partial class ProfileEditWindow : Window
     public ConnectionProfile Profile { get; private set; }
     public string? Password { get; private set; }
     public string? Passphrase { get; private set; }
+    public string? ProxyPassword { get; private set; }
     public bool ClearPassword { get; private set; }
     public bool ClearPassphrase { get; private set; }
+    public bool ClearProxyPassword { get; private set; }
 
     public ProfileEditWindow(
         ConnectionProfile? existing = null,
         IEnumerable<string>? categories = null,
-        VaultStore? vault = null)
+        VaultStore? vault = null,
+        IEnumerable<ConnectionProfile>? jumpCandidates = null)
     {
         InitializeComponent();
         _vault = vault ?? new VaultStore();
@@ -38,11 +41,28 @@ public partial class ProfileEditWindow : Window
         VaultBox.ItemsSource = _vault.All.ToList();
         IconList.ItemsSource = ProfileIconService.BuiltinsWithImages().ToList();
 
+        var jumps = (jumpCandidates ?? [])
+            .Where(p => p.Kind == ConnectionKind.Ssh && p.Id != Profile.Id)
+            .OrderBy(p => p.DisplayTitle, StringComparer.OrdinalIgnoreCase)
+            .ToList();
+        JumpBox.Items.Clear();
+        JumpBox.Items.Add(new JumpChoice { Title = "(нет)", Profile = null });
+        foreach (var j in jumps)
+            JumpBox.Items.Add(new JumpChoice { Title = j.DisplayTitle, Profile = j });
+        JumpBox.DisplayMemberPath = nameof(JumpChoice.Title);
+
         LoadFromProfile();
         _ready = true;
+        UpdateVisibility();
         UpdateVaultHint();
         RefreshIconUi();
         AppLog.Info($"ProfileEditWindow opened (edit={existing is not null}, vaultId={Profile.VaultCredentialId})");
+    }
+
+    private sealed class JumpChoice
+    {
+        public string Title { get; set; } = string.Empty;
+        public ConnectionProfile? Profile { get; set; }
     }
 
     private void Window_OnLoaded(object sender, RoutedEventArgs e)
@@ -66,6 +86,12 @@ public partial class ProfileEditWindow : Window
         AuthBox.SelectedIndex = Profile.Auth == AuthKind.PrivateKey ? 1 : 0;
         RdpClipboardBox.IsChecked = Profile.RdpRedirectClipboard;
         RdpDrivesBox.IsChecked = Profile.RdpRedirectDrives;
+
+        SelectProxyKind(Profile.ProxyKind);
+        ProxyHostBox.Text = Profile.ProxyHost ?? string.Empty;
+        ProxyPortBox.Text = Profile.ProxyPort > 0 ? Profile.ProxyPort.ToString() : "1080";
+        ProxyUserBox.Text = Profile.ProxyUsername ?? string.Empty;
+        SelectJump(Profile.JumpProfileId);
 
         _suppressVaultSelect = true;
         try
@@ -244,8 +270,11 @@ public partial class ProfileEditWindow : Window
 
         var isRdp = IsRdpSelected();
         SshAuthPanel.Visibility = isRdp ? Visibility.Collapsed : Visibility.Visible;
+        if (SshNetPanel is not null)
+            SshNetPanel.Visibility = isRdp ? Visibility.Collapsed : Visibility.Visible;
         if (RdpOptionsPanel is not null)
             RdpOptionsPanel.Visibility = isRdp ? Visibility.Visible : Visibility.Collapsed;
+        UpdateProxyFieldsVisibility();
 
         if (isRdp)
         {
@@ -413,6 +442,29 @@ public partial class ProfileEditWindow : Window
         Profile.RdpRedirectClipboard = RdpClipboardBox.IsChecked == true;
         Profile.RdpRedirectDrives = RdpDrivesBox.IsChecked == true;
 
+        if (!isRdp)
+        {
+            Profile.ProxyKind = SelectedProxyKind();
+            Profile.ProxyHost = string.IsNullOrWhiteSpace(ProxyHostBox.Text) ? null : ProxyHostBox.Text.Trim();
+            if (!int.TryParse(ProxyPortBox.Text.Trim(), out var proxyPort) || proxyPort is < 1 or > 65535)
+                proxyPort = 1080;
+            Profile.ProxyPort = proxyPort;
+            Profile.ProxyUsername = string.IsNullOrWhiteSpace(ProxyUserBox.Text) ? null : ProxyUserBox.Text.Trim();
+            Profile.JumpProfileId = JumpBox.SelectedItem is JumpChoice { Profile: { } jp } ? jp.Id : null;
+
+            if (Profile.ProxyKind != SshProxyKind.None && string.IsNullOrWhiteSpace(Profile.ProxyHost))
+            {
+                MessageBox.Show(this, "Укажите host proxy или выберите «Нет».", "Manta", MessageBoxButton.OK, MessageBoxImage.Warning);
+                return;
+            }
+        }
+        else
+        {
+            Profile.ProxyKind = SshProxyKind.None;
+            Profile.ProxyHost = null;
+            Profile.JumpProfileId = null;
+        }
+
         // IconId уже в Profile.
         Profile.IconId = ProfileIconService.NormalizeIconId(Profile.IconId);
 
@@ -445,11 +497,75 @@ public partial class ProfileEditWindow : Window
 
         Password = string.IsNullOrEmpty(PasswordBox.Password) ? null : PasswordBox.Password;
         Passphrase = string.IsNullOrEmpty(PassphraseBox.Password) ? null : PassphraseBox.Password;
+        ProxyPassword = string.IsNullOrEmpty(ProxyPasswordBox.Password) ? null : ProxyPasswordBox.Password;
         ClearPassword = ClearPasswordBox.IsChecked == true;
         ClearPassphrase = ClearPassphraseBox.IsChecked == true;
+        ClearProxyPassword = ClearProxyPasswordBox.IsChecked == true;
         _pendingCustomIconId = null;
 
         DialogResult = true;
         Close();
+    }
+
+    private void ProxyKindBox_OnSelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (_ready)
+            UpdateProxyFieldsVisibility();
+    }
+
+    private void UpdateProxyFieldsVisibility()
+    {
+        if (ProxyFieldsPanel is null || ProxyKindBox is null)
+            return;
+        ProxyFieldsPanel.Visibility = SelectedProxyKind() == SshProxyKind.None
+            ? Visibility.Collapsed
+            : Visibility.Visible;
+    }
+
+    private void SelectProxyKind(SshProxyKind kind)
+    {
+        var tag = kind switch
+        {
+            SshProxyKind.Socks5 => "Socks5",
+            SshProxyKind.Http => "Http",
+            _ => "None"
+        };
+        foreach (ComboBoxItem item in ProxyKindBox.Items)
+        {
+            if (item.Tag is string t && string.Equals(t, tag, StringComparison.OrdinalIgnoreCase))
+            {
+                ProxyKindBox.SelectedItem = item;
+                return;
+            }
+        }
+        ProxyKindBox.SelectedIndex = 0;
+    }
+
+    private SshProxyKind SelectedProxyKind()
+    {
+        if (ProxyKindBox.SelectedItem is ComboBoxItem { Tag: string tag })
+        {
+            return tag.ToLowerInvariant() switch
+            {
+                "socks5" => SshProxyKind.Socks5,
+                "http" => SshProxyKind.Http,
+                _ => SshProxyKind.None
+            };
+        }
+        return SshProxyKind.None;
+    }
+
+    private void SelectJump(Guid? jumpId)
+    {
+        JumpChoice? match = null;
+        foreach (JumpChoice item in JumpBox.Items)
+        {
+            if (jumpId is Guid id && item.Profile?.Id == id)
+            {
+                match = item;
+                break;
+            }
+        }
+        JumpBox.SelectedItem = match ?? JumpBox.Items[0];
     }
 }

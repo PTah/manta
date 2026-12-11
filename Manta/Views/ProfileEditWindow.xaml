@@ -144,6 +144,34 @@
                 <PasswordBox x:Name="PasswordBox" Margin="0,0,0,6" />
                 <CheckBox x:Name="ClearPasswordBox" Content="Удалить сохранённый пароль" Margin="0,0,0,10" />
 
+                <StackPanel x:Name="SshNetPanel" Visibility="Collapsed">
+                    <TextBlock Text="Jump-хост (SSH)" Margin="0,0,0,4" />
+                    <ComboBox x:Name="JumpBox" Margin="0,0,0,8" />
+                    <TextBlock TextWrapping="Wrap"
+                               Foreground="{DynamicResource App.FgDim}"
+                               FontSize="11"
+                               Margin="0,0,0,10"
+                               Text="Сначала подключение к выбранному SSH-профилю, затем туннель к целевому хосту." />
+
+                    <TextBlock Text="Proxy" Margin="0,0,0,4" />
+                    <ComboBox x:Name="ProxyKindBox" Margin="0,0,0,8" SelectionChanged="ProxyKindBox_OnSelectionChanged">
+                        <ComboBoxItem Content="Нет" Tag="None" IsSelected="True" />
+                        <ComboBoxItem Content="SOCKS5" Tag="Socks5" />
+                        <ComboBoxItem Content="HTTP" Tag="Http" />
+                    </ComboBox>
+                    <StackPanel x:Name="ProxyFieldsPanel" Visibility="Collapsed">
+                        <TextBlock Text="Proxy host" Margin="0,0,0,4" />
+                        <TextBox x:Name="ProxyHostBox" Margin="0,0,0,8" />
+                        <TextBlock Text="Proxy port" Margin="0,0,0,4" />
+                        <TextBox x:Name="ProxyPortBox" Margin="0,0,0,8" Text="1080" />
+                        <TextBlock Text="Proxy user (опц.)" Margin="0,0,0,4" />
+                        <TextBox x:Name="ProxyUserBox" Margin="0,0,0,8" />
+                        <TextBlock Text="Proxy пароль (пусто — не менять)" Margin="0,0,0,4" />
+                        <PasswordBox x:Name="ProxyPasswordBox" Margin="0,0,0,6" />
+                        <CheckBox x:Name="ClearProxyPasswordBox" Content="Удалить пароль proxy" Margin="0,0,0,10" />
+                    </StackPanel>
+                </StackPanel>
+
                 <TextBlock x:Name="SecretHint"
                            TextWrapping="Wrap"
                            Foreground="{DynamicResource App.FgDim}"

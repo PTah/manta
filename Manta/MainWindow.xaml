@@ -40,6 +40,13 @@
                                     Margin="0,0,4,0"
                                     ToolTip="Добавить профиль"
                                     Click="AddProfile_Click" />
+                            <Button Content="⚠"
+                                    Width="28"
+                                    Height="28"
+                                    Padding="0"
+                                    Margin="0,0,4,0"
+                                    ToolTip="Журнал ошибок подключения"
+                                    Click="ConnectionErrors_Click" />
                             <Button Content="⚙"
                                     Width="28"
                                     Height="28"
@@ -48,6 +55,15 @@
                                     Click="Settings_Click" />
                         </StackPanel>
                     </DockPanel>
+
+                    <TextBox x:Name="SearchBox"
+                             DockPanel.Dock="Top"
+                             Margin="0,0,0,8"
+                             Height="28"
+                             Padding="6,0"
+                             VerticalContentAlignment="Center"
+                             ToolTip="Поиск по имени, хосту, пользователю"
+                             TextChanged="SearchBox_OnTextChanged" />
 
                     <TreeView x:Name="ProfilesTree"
                               BorderThickness="0"
