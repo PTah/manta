@@ -10,7 +10,7 @@ using Manta.Services.Ai;
 
 namespace Manta.Views.Sessions;
 
-public partial class SshSessionView : UserControl, IDisposable, ISessionLiveStatus, IBroadcastTarget
+public partial class SshSessionView : UserControl, IDisposable, ISessionLiveStatus, IBroadcastTarget, ISessionFocusTarget
 {
     private readonly ConnectionProfile _profile;
     private readonly SessionFactory _factory;
@@ -37,6 +37,8 @@ public partial class SshSessionView : UserControl, IDisposable, ISessionLiveStat
     public bool IsLive => _live;
     public bool CanBroadcast => _live && _session?.IsSshConnected == true;
     public event Action<bool>? ConnectionStateChanged;
+
+    public void FocusSession() => Terminal.FocusTerminal();
 
     public SshSessionView(
         ConnectionProfile profile,

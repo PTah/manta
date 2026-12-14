@@ -8,7 +8,7 @@ using Manta.Views;
 
 namespace Manta.Views.Sessions;
 
-public partial class RdpSessionView : UserControl, IDisposable, ISessionLiveStatus
+public partial class RdpSessionView : UserControl, IDisposable, ISessionLiveStatus, ISessionFocusTarget
 {
     private readonly ConnectionProfile _profile;
     private readonly CredentialStore _secrets;
@@ -23,6 +23,19 @@ public partial class RdpSessionView : UserControl, IDisposable, ISessionLiveStat
     public event Action<bool>? ConnectionStateChanged;
     /// <summary>Первое подключение отменено (нет пароля) — закрыть вкладку.</summary>
     public event Action? CloseRequested;
+
+    public void FocusSession()
+    {
+        try
+        {
+            RdpHost.Focus();
+            _rdp?.Focus();
+        }
+        catch
+        {
+            /* ActiveX ещё не готов */
+        }
+    }
 
     public RdpSessionView(ConnectionProfile profile, CredentialStore secrets, VaultStore vault)
     {

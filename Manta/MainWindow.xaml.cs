@@ -2,6 +2,7 @@
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
+using System.Windows.Threading;
 using Manta.Models;
 using Manta.Services;
 using Manta.Services.Update;
@@ -41,8 +42,10 @@ public partial class MainWindow : Window
         _profiles = new ProfileRepository(_secrets);
         _sessions = new SessionFactory(_secrets, _vault, _settings, _profiles);
         ApplySidebarWidth(_settings.SidebarWidth);
+        ApplyWindowBounds();
         RefreshProfiles();
         Loaded += OnLoadedOnce;
+        Closing += (_, _) => PersistWindowBounds();
         Closed += (_, _) =>
         {
             PersistSidebarWidth();
@@ -50,6 +53,75 @@ public partial class MainWindow : Window
             PersistExpandedGroups();
             DisposeSessionTabs();
         };
+    }
+
+    private void ApplyWindowBounds()
+    {
+        var w = _settings.WindowWidth;
+        var h = _settings.WindowHeight;
+        if (w is >= 640 and <= 10000)
+            Width = w;
+        if (h is >= 480 and <= 10000)
+            Height = h;
+
+        var left = _settings.WindowLeft;
+        var top = _settings.WindowTop;
+        if (left is double l && top is double t && IsOnAnyScreen(l, t, Width, Height))
+        {
+            Left = l;
+            Top = t;
+        }
+        else
+        {
+            WindowStartupLocation = WindowStartupLocation.CenterScreen;
+        }
+
+        if (_settings.WindowMaximized)
+            WindowState = WindowState.Maximized;
+    }
+
+    private static bool IsOnAnyScreen(double left, double top, double width, double height)
+    {
+        // Хотя бы угол окна должен попадать в виртуальный рабочий стол.
+        var vx = SystemParameters.VirtualScreenLeft;
+        var vy = SystemParameters.VirtualScreenTop;
+        var vw = SystemParameters.VirtualScreenWidth;
+        var vh = SystemParameters.VirtualScreenHeight;
+        var cx = left + Math.Min(40, width / 2);
+        var cy = top + Math.Min(40, height / 2);
+        return cx >= vx && cy >= vy && cx <= vx + vw && cy <= vy + vh;
+    }
+
+    private void PersistWindowBounds()
+    {
+        try
+        {
+            if (WindowState == WindowState.Minimized)
+                return;
+
+            if (WindowState == WindowState.Maximized)
+            {
+                _settings.WindowMaximized = true;
+                _settings.WindowWidth = RestoreBounds.Width;
+                _settings.WindowHeight = RestoreBounds.Height;
+                _settings.WindowLeft = RestoreBounds.Left;
+                _settings.WindowTop = RestoreBounds.Top;
+            }
+            else
+            {
+                _settings.WindowMaximized = false;
+                _settings.WindowWidth = ActualWidth > 0 ? ActualWidth : Width;
+                _settings.WindowHeight = ActualHeight > 0 ? ActualHeight : Height;
+                _settings.WindowLeft = Left;
+                _settings.WindowTop = Top;
+            }
+
+            _settings.Save();
+        }
+        catch (Exception ex)
+        {
+            AppLog.Warn("PersistWindowBounds failed: " + ex.Message);
+        }
     }
 
     private void ApplySidebarWidth(double width)
@@ -722,9 +794,21 @@ public partial class MainWindow : Window
     private void SessionsTabs_OnSelectionChanged(object sender, SelectionChangedEventArgs e)
     {
         RefreshTabHeaderColors();
+        FocusActiveSession();
         if (_restoring || !_persistReady)
             return;
         PersistOpenSessions();
+    }
+
+    private void FocusActiveSession()
+    {
+        // После смены вкладки фокус часто остаётся на TabItem/кнопке — вернуть в сессию.
+        Dispatcher.BeginInvoke(() =>
+        {
+            if (SessionsTabs.SelectedItem is not TabItem { Content: ISessionFocusTarget focus })
+                return;
+            focus.FocusSession();
+        }, DispatcherPriority.Input);
     }
 
     private void RefreshTabHeaderColors()

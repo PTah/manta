@@ -103,12 +103,15 @@
           term.clear();
         } else if (msg.type === 'fit') {
           safeFit();
+        } else if (msg.type === 'focus') {
+          try { term.focus(); } catch (_) { /* ignore */ }
         }
       });
     }
 
     safeFit();
     post({ type: 'ready' });
+    try { term.focus(); } catch (_) { /* ignore */ }
   </script>
 </body>
 </html>

@@ -7,7 +7,7 @@ using Manta.Services;
 
 namespace Manta.Views.Sessions;
 
-public partial class FileManagerSessionView : UserControl, IDisposable, ISessionLiveStatus
+public partial class FileManagerSessionView : UserControl, IDisposable, ISessionLiveStatus, ISessionFocusTarget
 {
     private readonly ConnectionProfile _profile;
     private readonly CredentialStore _secrets;
@@ -20,6 +20,12 @@ public partial class FileManagerSessionView : UserControl, IDisposable, ISession
 
     public bool IsLive => _live;
     public event Action<bool>? ConnectionStateChanged;
+
+    public void FocusSession()
+    {
+        try { RemoteFilesGrid.Focus(); }
+        catch { /* ignore */ }
+    }
 
     public FileManagerSessionView(ConnectionProfile profile, CredentialStore secrets, VaultStore vault)
     {

@@ -7,7 +7,7 @@ using Manta.Services;
 
 namespace Manta.Views.Sessions;
 
-public partial class TextSessionView : UserControl, IDisposable, ISessionLiveStatus
+public partial class TextSessionView : UserControl, IDisposable, ISessionLiveStatus, ISessionFocusTarget
 {
     private readonly ConnectionProfile _profile;
     private IStreamTerminal? _session;
@@ -16,6 +16,8 @@ public partial class TextSessionView : UserControl, IDisposable, ISessionLiveSta
 
     public bool IsLive => _live;
     public event Action<bool>? ConnectionStateChanged;
+
+    public void FocusSession() => Terminal.FocusTerminal();
 
     public TextSessionView(ConnectionProfile profile)
     {
