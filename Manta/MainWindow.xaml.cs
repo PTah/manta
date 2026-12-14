@@ -31,8 +31,10 @@ public partial class MainWindow : Window
     private readonly AppSettings _settings;
     private bool _restoring;
     private bool _persistReady;
+    private bool _boundsReady;
     private System.Windows.Point _dragStart;
     private ProfileTreeItem? _dragItem;
+    private DispatcherTimer? _boundsSaveTimer;
     private const string ProfileDragFormat = "Manta.ProfileDrag";
 
     public MainWindow(AppSettings? settings = null)
@@ -46,10 +48,13 @@ public partial class MainWindow : Window
         ApplyWindowBounds();
         RefreshProfiles();
         Loaded += OnLoadedOnce;
-        Closing += (_, _) => PersistWindowBounds();
+        SizeChanged += (_, _) => SchedulePersistWindowBounds();
+        LocationChanged += (_, _) => SchedulePersistWindowBounds();
+        StateChanged += (_, _) => SchedulePersistWindowBounds();
+        Closing += (_, _) => PersistUiState();
         Closed += (_, _) =>
         {
-            PersistSidebarWidth();
+            PersistUiState();
             PersistOpenSessions();
             PersistExpandedGroups();
             DisposeSessionTabs();
@@ -79,6 +84,9 @@ public partial class MainWindow : Window
 
         if (_settings.WindowMaximized)
             WindowState = WindowState.Maximized;
+
+        // Не писать геометрию, пока окно само не стабилизируется после Show.
+        Dispatcher.BeginInvoke(() => { _boundsReady = true; }, DispatcherPriority.ApplicationIdle);
     }
 
     private static bool IsOnAnyScreen(double left, double top, double width, double height)
@@ -93,6 +101,39 @@ public partial class MainWindow : Window
         return cx >= vx && cy >= vy && cx <= vx + vw && cy <= vy + vh;
     }
 
+    private void SchedulePersistWindowBounds()
+    {
+        if (!_boundsReady || WindowState == WindowState.Minimized)
+            return;
+
+        _boundsSaveTimer ??= new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(400) };
+        _boundsSaveTimer.Tick -= BoundsSaveTimer_OnTick;
+        _boundsSaveTimer.Tick += BoundsSaveTimer_OnTick;
+        _boundsSaveTimer.Stop();
+        _boundsSaveTimer.Start();
+    }
+
+    private void BoundsSaveTimer_OnTick(object? sender, EventArgs e)
+    {
+        _boundsSaveTimer?.Stop();
+        PersistWindowBounds();
+    }
+
+    /// <summary>Вызывается и перед Environment.Exit при обновлении — Closing может не успеть.</summary>
+    public void PersistUiState()
+    {
+        try
+        {
+            _boundsSaveTimer?.Stop();
+            PersistWindowBounds();
+            PersistSidebarWidth();
+        }
+        catch (Exception ex)
+        {
+            AppLog.Warn("PersistUiState failed: " + ex.Message);
+        }
+    }
+
     private void PersistWindowBounds()
     {
         try
@@ -100,24 +141,47 @@ public partial class MainWindow : Window
             if (WindowState == WindowState.Minimized)
                 return;
 
+            double width, height, left, top;
+            bool maximized;
             if (WindowState == WindowState.Maximized)
             {
-                _settings.WindowMaximized = true;
-                _settings.WindowWidth = RestoreBounds.Width;
-                _settings.WindowHeight = RestoreBounds.Height;
-                _settings.WindowLeft = RestoreBounds.Left;
-                _settings.WindowTop = RestoreBounds.Top;
+                maximized = true;
+                width = RestoreBounds.Width;
+                height = RestoreBounds.Height;
+                left = RestoreBounds.Left;
+                top = RestoreBounds.Top;
             }
             else
             {
-                _settings.WindowMaximized = false;
-                _settings.WindowWidth = ActualWidth > 0 ? ActualWidth : Width;
-                _settings.WindowHeight = ActualHeight > 0 ? ActualHeight : Height;
-                _settings.WindowLeft = Left;
-                _settings.WindowTop = Top;
+                maximized = false;
+                width = ActualWidth > 1 ? ActualWidth : Width;
+                height = ActualHeight > 1 ? ActualHeight : Height;
+                left = Left;
+                top = Top;
             }
 
+            if (width is < 640 or > 10000 || height is < 480 or > 10000)
+                return;
+
+            var changed =
+                Math.Abs(_settings.WindowWidth - width) > 0.5 ||
+                Math.Abs(_settings.WindowHeight - height) > 0.5 ||
+                _settings.WindowMaximized != maximized ||
+                _settings.WindowLeft is null ||
+                _settings.WindowTop is null ||
+                Math.Abs((_settings.WindowLeft ?? 0) - left) > 0.5 ||
+                Math.Abs((_settings.WindowTop ?? 0) - top) > 0.5;
+
+            if (!changed)
+                return;
+
+            _settings.WindowMaximized = maximized;
+            _settings.WindowWidth = width;
+            _settings.WindowHeight = height;
+            _settings.WindowLeft = left;
+            _settings.WindowTop = top;
             _settings.Save();
+            AppLog.Info($"Window bounds saved {width:0}x{height:0} @ {left:0},{top:0} maximized={maximized}");
         }
         catch (Exception ex)
         {
