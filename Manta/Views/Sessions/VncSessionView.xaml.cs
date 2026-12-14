@@ -5,7 +5,7 @@ using Manta.Services;
 
 namespace Manta.Views.Sessions;
 
-public partial class VncSessionView : UserControl, IDisposable, ISessionLiveStatus
+public partial class VncSessionView : UserControl, IDisposable, ISessionLiveStatus, ISessionFocusTarget
 {
     private readonly ConnectionProfile _profile;
     private readonly CredentialResolver _credentials;
@@ -14,6 +14,12 @@ public partial class VncSessionView : UserControl, IDisposable, ISessionLiveStat
 
     public bool IsLive => _live;
     public event Action<bool>? ConnectionStateChanged;
+
+    public void FocusSession()
+    {
+        try { VncControl.Focus(); }
+        catch { /* ignore */ }
+    }
 
     public VncSessionView(ConnectionProfile profile, CredentialStore secrets, VaultStore vault)
     {

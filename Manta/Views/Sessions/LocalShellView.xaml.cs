@@ -5,7 +5,7 @@ using System.Windows.Controls;
 
 namespace Manta.Views.Sessions;
 
-public partial class LocalShellView : UserControl, IDisposable, ISessionLiveStatus
+public partial class LocalShellView : UserControl, IDisposable, ISessionLiveStatus, ISessionFocusTarget
 {
     private Process? _process;
     private bool _disposed;
@@ -14,6 +14,8 @@ public partial class LocalShellView : UserControl, IDisposable, ISessionLiveStat
 
     public bool IsLive => _live;
     public event Action<bool>? ConnectionStateChanged;
+
+    public void FocusSession() => Terminal.FocusTerminal();
 
     public LocalShellView()
     {

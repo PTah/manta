@@ -1,6 +1,7 @@
 using System.Text.Json;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Input;
 using Microsoft.Web.WebView2.Core;
 
 namespace Manta.Views.Terminal;
@@ -73,6 +74,21 @@ public partial class XtermHost : UserControl
     {
         if (_ready)
             WebView.CoreWebView2.PostWebMessageAsJson("""{"type":"fit"}""");
+    }
+
+    public void FocusTerminal()
+    {
+        try
+        {
+            WebView.Focus();
+            Keyboard.Focus(WebView);
+            if (_ready && WebView.CoreWebView2 is not null)
+                WebView.CoreWebView2.PostWebMessageAsJson("""{"type":"focus"}""");
+        }
+        catch
+        {
+            /* WebView ещё не готов */
+        }
     }
 
     private void PostWrite(byte[] data)

@@ -10,6 +10,13 @@ public sealed class AppSettings
     /// <summary>Ширина левой панели сессий (px).</summary>
     public double SidebarWidth { get; set; } = 300;
 
+    /// <summary>Размер и позиция главного окна (запоминаются при закрытии).</summary>
+    public double WindowWidth { get; set; } = 1200;
+    public double WindowHeight { get; set; } = 720;
+    public double? WindowLeft { get; set; }
+    public double? WindowTop { get; set; }
+    public bool WindowMaximized { get; set; }
+
     /// <summary>System | Light | Night | Custom — по умолчанию системная.</summary>
     public string ThemeMode { get; set; } = ThemeService.ModeSystem;
 

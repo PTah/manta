@@ -4,7 +4,7 @@
         xmlns:models="clr-namespace:Manta.Models"
         Title="Manta — менеджер сессий RDP/SSH"
         Height="720" Width="1200"
-        WindowStartupLocation="CenterScreen"
+        WindowStartupLocation="Manual"
         Icon="pack://application:,,,/Assets/app.ico">
     <DockPanel>
         <StatusBar DockPanel.Dock="Bottom">
