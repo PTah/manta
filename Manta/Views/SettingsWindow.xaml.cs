@@ -436,13 +436,34 @@ public partial class SettingsWindow : Window
 
             if (!info.Available)
             {
-                MessageBox.Show(this, $"У вас актуальная версия {info.Current}.", "Manta", MessageBoxButton.OK, MessageBoxImage.Information);
+                var cur = info.Current;
+                var latest = info.Latest;
+                if (!string.IsNullOrEmpty(latest) &&
+                    !string.Equals(
+                        UpdateService.NormalizeVersion(latest),
+                        UpdateService.NormalizeVersion(cur),
+                        StringComparison.OrdinalIgnoreCase))
+                {
+                    MessageBox.Show(this,
+                        $"Сейчас {cur}, на канале latest — {latest}.\n" +
+                        "Автообновление не предложило смену (старый клиент до сброса 0.4.x).\n\n" +
+                        "Скачайте пакет вручную со страницы релиза и установите один раз — дальше обновления снова работают.",
+                        "Manta", MessageBoxButton.OK, MessageBoxImage.Information);
+                }
+                else
+                {
+                    MessageBox.Show(this, $"У вас актуальная версия {cur}.", "Manta", MessageBoxButton.OK, MessageBoxImage.Information);
+                }
                 return;
             }
 
             var label = info.SameVersion ? $"{info.Latest} (другая сборка)" : info.Latest;
+            var cmp = UpdateService.CompareVersions(info.Latest!, info.Current);
+            var channelNote = cmp < 0
+                ? "\n(канал сброшен: число версии ниже, но это актуальная линия 0.4.x)\n"
+                : "\n";
             var ask = MessageBox.Show(this,
-                $"Edition: {info.Edition}\nДоступна версия {label} (сейчас {info.Current}).\nПакет: {info.AssetName}\n\nОбновить сейчас?",
+                $"Edition: {info.Edition}\nДоступна версия {label} (сейчас {info.Current}).{channelNote}Пакет: {info.AssetName}\n\nОбновить сейчас?",
                 "Manta — обновление",
                 MessageBoxButton.YesNo,
                 MessageBoxImage.Question);

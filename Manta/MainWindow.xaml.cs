@@ -600,8 +600,24 @@ public partial class MainWindow : Window
     private void ApplyTabLiveState(TextBlock header, string baseTitle, bool isLive)
     {
         header.Text = isLive ? baseTitle : "✗ " + baseTitle;
-        header.Foreground = isLive ? LiveTabBrush() : TabDeadBrush;
+        // На выбранной вкладке фон зелёный — светлый текст; иначе обычные цвета статуса.
+        var tab = FindTabByHeader(header);
+        var selected = tab is not null && ReferenceEquals(SessionsTabs.SelectedItem, tab);
+        if (selected)
+            header.Foreground = Brushes.White;
+        else
+            header.Foreground = isLive ? LiveTabBrush() : TabDeadBrush;
         header.FontWeight = isLive ? FontWeights.Normal : FontWeights.SemiBold;
+    }
+
+    private TabItem? FindTabByHeader(TextBlock header)
+    {
+        foreach (var tab in SessionsTabs.Items.OfType<TabItem>())
+        {
+            if (ReferenceEquals(tab.Header, header))
+                return tab;
+        }
+        return null;
     }
 
     private void RestoreOpenSessions()
@@ -673,9 +689,24 @@ public partial class MainWindow : Window
 
     private void SessionsTabs_OnSelectionChanged(object sender, SelectionChangedEventArgs e)
     {
+        RefreshTabHeaderColors();
         if (_restoring || !_persistReady)
             return;
         PersistOpenSessions();
+    }
+
+    private void RefreshTabHeaderColors()
+    {
+        foreach (var tab in SessionsTabs.Items.OfType<TabItem>())
+        {
+            if (tab.Header is not TextBlock header)
+                continue;
+            var baseTitle = header.Text.StartsWith("✗ ", StringComparison.Ordinal)
+                ? header.Text[2..]
+                : header.Text;
+            var isLive = !header.Text.StartsWith("✗ ", StringComparison.Ordinal);
+            ApplyTabLiveState(header, baseTitle, isLive);
+        }
     }
 
     private void CloseTabsForProfile(Guid profileId)
