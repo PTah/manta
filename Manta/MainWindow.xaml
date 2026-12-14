@@ -158,11 +158,13 @@
                         SelectionChanged="SessionsTabs_OnSelectionChanged">
                 <TabControl.Resources>
                     <Style TargetType="TabItem">
+                        <!-- Фон вкладки задаёт код: live+selected = зелёный, dead+selected = красный. -->
+                        <Setter Property="Background" Value="{DynamicResource App.BgElevated}" />
                         <Setter Property="Template">
                             <Setter.Value>
                                 <ControlTemplate TargetType="TabItem">
                                     <Border x:Name="Bd"
-                                            Background="{DynamicResource App.BgElevated}"
+                                            Background="{TemplateBinding Background}"
                                             BorderBrush="{DynamicResource App.Border}"
                                             BorderThickness="1,1,1,0"
                                             Margin="0,0,3,0"
@@ -189,9 +191,6 @@
                                     </Border>
                                     <ControlTemplate.Triggers>
                                         <Trigger Property="IsSelected" Value="True">
-                                            <Setter TargetName="Bd" Property="Background" Value="#2E7D32" />
-                                            <Setter TargetName="Bd" Property="BorderBrush" Value="#81C784" />
-                                            <Setter TargetName="Bd" Property="BorderThickness" Value="1,1,1,0" />
                                             <Setter Property="Foreground" Value="White" />
                                             <Setter TargetName="CloseBtn" Property="Foreground" Value="White" />
                                         </Trigger>
