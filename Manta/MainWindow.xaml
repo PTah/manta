@@ -91,9 +91,11 @@
                               Background="Transparent"
                               Padding="0"
                               AllowDrop="True"
+                              ToolTip="Перетащите профиль на группу (или на профиль в группе), чтобы сменить группу"
                               MouseDoubleClick="ProfilesTree_OnMouseDoubleClick"
                               KeyDown="ProfilesTree_OnKeyDown"
                               PreviewMouseLeftButtonDown="ProfilesTree_OnPreviewMouseLeftButtonDown"
+                              PreviewMouseLeftButtonUp="ProfilesTree_OnPreviewMouseLeftButtonUp"
                               PreviewMouseMove="ProfilesTree_OnPreviewMouseMove"
                               DragOver="ProfilesTree_OnDragOver"
                               Drop="ProfilesTree_OnDrop"
@@ -112,12 +114,15 @@
                         <TreeView.ItemContainerStyle>
                             <Style TargetType="TreeViewItem">
                                 <Setter Property="IsExpanded" Value="{Binding IsExpanded, Mode=TwoWay}" />
+                                <Setter Property="AllowDrop" Value="True" />
                                 <Setter Property="Padding" Value="2,1" />
                                 <Setter Property="Margin" Value="0,0,0,1" />
                                 <Setter Property="Foreground" Value="{DynamicResource App.Fg}" />
                                 <Setter Property="Background" Value="Transparent" />
                                 <EventSetter Event="Expanded" Handler="ProfilesTree_OnExpanded" />
                                 <EventSetter Event="Collapsed" Handler="ProfilesTree_OnCollapsed" />
+                                <EventSetter Event="DragOver" Handler="ProfilesTree_OnDragOver" />
+                                <EventSetter Event="Drop" Handler="ProfilesTree_OnDrop" />
                                 <Style.Triggers>
                                     <Trigger Property="IsMouseOver" Value="True">
                                         <Setter Property="Background" Value="{DynamicResource App.BgElevated}" />

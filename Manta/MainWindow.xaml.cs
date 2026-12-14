@@ -33,6 +33,7 @@ public partial class MainWindow : Window
     private bool _persistReady;
     private System.Windows.Point _dragStart;
     private ProfileTreeItem? _dragItem;
+    private const string ProfileDragFormat = "Manta.ProfileDrag";
 
     public MainWindow(AppSettings? settings = null)
     {
@@ -542,8 +543,19 @@ public partial class MainWindow : Window
     private void ProfilesTree_OnPreviewMouseLeftButtonDown(object sender, MouseButtonEventArgs e)
     {
         _dragStart = e.GetPosition(null);
-        _dragItem = FindTreeItem(e.OriginalSource as DependencyObject);
+        _dragItem = null;
+
+        // Не начинать drag с кнопки раскрытия группы.
+        if (e.OriginalSource is DependencyObject d && IsTreeExpander(d))
+            return;
+
+        var item = FindTreeItem(e.OriginalSource as DependencyObject);
+        if (item is { IsGroup: false, Profile: not null })
+            _dragItem = item;
     }
+
+    private void ProfilesTree_OnPreviewMouseLeftButtonUp(object sender, MouseButtonEventArgs e) =>
+        _dragItem = null;
 
     private void ProfilesTree_OnPreviewMouseMove(object sender, System.Windows.Input.MouseEventArgs e)
     {
@@ -555,31 +567,44 @@ public partial class MainWindow : Window
             Math.Abs(pos.Y - _dragStart.Y) < SystemParameters.MinimumVerticalDragDistance)
             return;
 
-        DragDrop.DoDragDrop(ProfilesTree, _dragItem, System.Windows.DragDropEffects.Move);
+        var payload = _dragItem;
         _dragItem = null;
+        var data = new System.Windows.DataObject();
+        data.SetData(ProfileDragFormat, payload);
+        DragDrop.DoDragDrop(ProfilesTree, data, System.Windows.DragDropEffects.Move);
     }
 
     private void ProfilesTree_OnDragOver(object sender, System.Windows.DragEventArgs e)
     {
-        var target = FindTreeItem(e.OriginalSource as DependencyObject);
-        var ok = e.Data.GetDataPresent(typeof(ProfileTreeItem)) &&
-                 target is { IsGroup: true };
+        var ok = TryGetDragProfile(e, out _) && ResolveDropCategory(FindTreeItem(e.OriginalSource as DependencyObject), out _);
+        if (ok)
+        {
+            var hit = FindTreeItem(e.OriginalSource as DependencyObject);
+            if (hit is { IsGroup: true } && !hit.IsExpanded)
+                hit.IsExpanded = true;
+        }
+
         e.Effects = ok ? System.Windows.DragDropEffects.Move : System.Windows.DragDropEffects.None;
         e.Handled = true;
     }
 
     private void ProfilesTree_OnDrop(object sender, System.Windows.DragEventArgs e)
     {
-        if (e.Data.GetData(typeof(ProfileTreeItem)) is not ProfileTreeItem dragged || dragged.Profile is null)
+        e.Handled = true;
+        if (!TryGetDragProfile(e, out var dragged) || dragged?.Profile is null)
             return;
 
         var target = FindTreeItem(e.OriginalSource as DependencyObject);
-        if (target is not { IsGroup: true })
+        if (!ResolveDropCategory(target, out var newCat))
             return;
 
-        var newCat = string.IsNullOrEmpty(target.GroupKey) ? null : target.GroupKey;
+        // Нельзя «перенести в себя» (тот же профиль как цель).
+        if (target is { IsGroup: false, Profile: { } tp } && tp.Id == dragged.Profile.Id)
+            return;
+
         var profile = dragged.Profile.Clone();
-        if (string.Equals(ProfileRepository.NormalizeCategory(profile.Category), newCat, StringComparison.OrdinalIgnoreCase))
+        var oldCat = ProfileRepository.NormalizeCategory(profile.Category);
+        if (string.Equals(oldCat, newCat, StringComparison.OrdinalIgnoreCase))
             return;
 
         profile.Category = newCat;
@@ -592,19 +617,54 @@ public partial class MainWindow : Window
         }
 
         RefreshProfiles();
-        e.Handled = true;
+        StatusText.Text = newCat is null
+            ? $"«{profile.DisplayTitle}» → {UngroupedTitle}"
+            : $"«{profile.DisplayTitle}» → группа «{newCat}»";
+    }
+
+    private static bool TryGetDragProfile(System.Windows.DragEventArgs e, out ProfileTreeItem? item)
+    {
+        item = null;
+        if (e.Data.GetDataPresent(ProfileDragFormat))
+            item = e.Data.GetData(ProfileDragFormat) as ProfileTreeItem;
+        else if (e.Data.GetDataPresent(typeof(ProfileTreeItem)))
+            item = e.Data.GetData(typeof(ProfileTreeItem)) as ProfileTreeItem;
+        return item is { IsGroup: false, Profile: not null };
+    }
+
+    /// <summary>Цель: заголовок группы или любой профиль внутри группы → Category этой группы.</summary>
+    private static bool ResolveDropCategory(ProfileTreeItem? target, out string? category)
+    {
+        category = null;
+        if (target is null)
+            return false;
+
+        category = string.IsNullOrEmpty(target.GroupKey) ? null : target.GroupKey;
+        return true;
     }
 
     private static ProfileTreeItem? FindTreeItem(DependencyObject? source)
     {
         while (source is not null)
         {
-            if (source is TreeViewItem { DataContext: ProfileTreeItem item })
+            if (source is FrameworkElement { DataContext: ProfileTreeItem item })
                 return item;
             source = VisualTreeHelper.GetParent(source);
         }
 
         return null;
+    }
+
+    private static bool IsTreeExpander(DependencyObject source)
+    {
+        while (source is not null)
+        {
+            if (source is System.Windows.Controls.Primitives.ToggleButton)
+                return true;
+            source = VisualTreeHelper.GetParent(source);
+        }
+
+        return false;
     }
 
     private TabItem? FindTabByProfileId(Guid profileId) =>
