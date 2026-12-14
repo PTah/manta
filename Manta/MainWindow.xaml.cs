@@ -4,6 +4,7 @@ using System.Windows.Input;
 using System.Windows.Media;
 using Manta.Models;
 using Manta.Services;
+using Manta.Services.Update;
 using Manta.Views;
 using Manta.Views.Sessions;
 
@@ -32,6 +33,7 @@ public partial class MainWindow : Window
     public MainWindow(AppSettings? settings = null)
     {
         InitializeComponent();
+        Title = $"Manta — менеджер сессий RDP/SSH — {UpdateService.CurrentVersion}";
         _settings = settings ?? AppSettings.Load();
         _profiles = new ProfileRepository(_secrets);
         _sessions = new SessionFactory(_secrets, _vault, _settings, _profiles);
