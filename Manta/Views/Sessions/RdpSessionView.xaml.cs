@@ -21,6 +21,8 @@ public partial class RdpSessionView : UserControl, IDisposable, ISessionLiveStat
 
     public bool IsLive => _live;
     public event Action<bool>? ConnectionStateChanged;
+    /// <summary>Первое подключение отменено (нет пароля) — закрыть вкладку.</summary>
+    public event Action? CloseRequested;
 
     public RdpSessionView(ConnectionProfile profile, CredentialStore secrets, VaultStore vault)
     {
@@ -209,6 +211,9 @@ public partial class RdpSessionView : UserControl, IDisposable, ISessionLiveStat
                 if (dlg.ShowDialog() != true || string.IsNullOrEmpty(dlg.Password))
                 {
                     SessionStatus.Text = "Подключение отменено: нет пароля.";
+                    // Зелёная «активная» вкладка без сессии — не оставляем после Отмены.
+                    if (!_connectedOnce)
+                        CloseRequested?.Invoke();
                     return;
                 }
 
