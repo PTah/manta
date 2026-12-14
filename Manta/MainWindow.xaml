@@ -170,7 +170,8 @@
                                             CornerRadius="4,4,0,0"
                                             SnapsToDevicePixels="True">
                                         <DockPanel>
-                                            <Button DockPanel.Dock="Right"
+                                            <Button x:Name="CloseBtn"
+                                                    DockPanel.Dock="Right"
                                                     Content="×"
                                                     Width="16" Height="16"
                                                     Margin="8,0,0,0"
@@ -188,13 +189,19 @@
                                     </Border>
                                     <ControlTemplate.Triggers>
                                         <Trigger Property="IsSelected" Value="True">
-                                            <Setter TargetName="Bd" Property="Background" Value="{DynamicResource App.Bg}" />
-                                            <Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource App.Accent}" />
+                                            <Setter TargetName="Bd" Property="Background" Value="#2E7D32" />
+                                            <Setter TargetName="Bd" Property="BorderBrush" Value="#81C784" />
                                             <Setter TargetName="Bd" Property="BorderThickness" Value="1,1,1,0" />
+                                            <Setter Property="Foreground" Value="White" />
+                                            <Setter TargetName="CloseBtn" Property="Foreground" Value="White" />
                                         </Trigger>
-                                        <Trigger Property="IsMouseOver" Value="True">
+                                        <MultiTrigger>
+                                            <MultiTrigger.Conditions>
+                                                <Condition Property="IsMouseOver" Value="True" />
+                                                <Condition Property="IsSelected" Value="False" />
+                                            </MultiTrigger.Conditions>
                                             <Setter TargetName="Bd" Property="Background" Value="{DynamicResource App.Bg}" />
-                                        </Trigger>
+                                        </MultiTrigger>
                                     </ControlTemplate.Triggers>
                                 </ControlTemplate>
                             </Setter.Value>

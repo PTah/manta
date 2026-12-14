@@ -73,7 +73,7 @@ public partial class RdpSessionView : UserControl, IDisposable, ISessionLiveStat
                 _connectedOnce = true;
                 var extras = new List<string>();
                 if (_profile.RdpRedirectClipboard)
-                    extras.Add("буфер+drop");
+                    extras.Add("буфер Ctrl+C/V");
                 if (_profile.RdpRedirectDrives)
                     extras.Add(@"диски \\tsclient");
                 var suffix = extras.Count > 0 ? " · файлы: " + string.Join(", ", extras) : "";
@@ -88,12 +88,6 @@ public partial class RdpSessionView : UserControl, IDisposable, ISessionLiveStat
                     : $"Отключено ({code}): {reason}";
                 SetLive(false);
             });
-            rdp.LocalFilesDropped += (count, message) => SafeUi(() =>
-            {
-                SessionStatus.Text = message;
-                AppLog.Info($"RDP file drop: count={count} {message}");
-            });
-
             try
             {
                 RdpHost.Child = rdp;
