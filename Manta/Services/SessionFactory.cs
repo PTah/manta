@@ -26,7 +26,15 @@ public sealed class SessionFactory
         if (profile.Kind != ConnectionKind.Ssh)
             throw new InvalidOperationException("Профиль не SSH.");
 
+        // При авто-reconnect держим keepalive ≤10 с, иначе reboot сервера «молчит» до минуты+.
         var keepAlive = _settings.GetSshKeepAlive();
+        if (_settings.SshAutoReconnect)
+        {
+            if (keepAlive <= TimeSpan.Zero)
+                keepAlive = TimeSpan.FromSeconds(5);
+            else if (keepAlive > TimeSpan.FromSeconds(10))
+                keepAlive = TimeSpan.FromSeconds(10);
+        }
         var target = BuildEndpoint(profile);
 
         SshEndpoint? jump = null;

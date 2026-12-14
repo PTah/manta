@@ -33,6 +33,7 @@ public partial class SshSessionView : UserControl, IDisposable, ISessionLiveStat
     private bool _recording;
     private readonly StringBuilder _recordBuffer = new();
     private DispatcherTimer? _cwdDebounce;
+    private bool _disconnectUiDone;
 
     public bool IsLive => _live;
     public bool CanBroadcast => _live && _session?.IsSshConnected == true;
@@ -93,6 +94,7 @@ public partial class SshSessionView : UserControl, IDisposable, ISessionLiveStat
             _session.SessionEnded += OnSessionEnded;
             await _session.ConnectAsync(_cols, _rows);
             SessionStatus.Text = $"SSH {_profile.Username}@{_profile.Host}:{_profile.Port} · online";
+            _disconnectUiDone = false;
             SetLive(true);
             _reconnectAttempt = 0;
             if (!fromAutoReconnect)
@@ -259,7 +261,13 @@ public partial class SshSessionView : UserControl, IDisposable, ISessionLiveStat
     private void SetLive(bool live)
     {
         if (_live == live)
+        {
+            // Повторный offline (reconnect loop) — всё равно обновить хром вкладки (✗ / красный).
+            if (!live)
+                ConnectionStateChanged?.Invoke(false);
             return;
+        }
+
         _live = live;
         ConnectionStateChanged?.Invoke(live);
     }
@@ -844,8 +852,9 @@ public partial class SshSessionView : UserControl, IDisposable, ISessionLiveStat
     private void OnError(string message) =>
         Dispatcher.Invoke(() =>
         {
-            SessionStatus.Text = $"Ошибка потока: {message}";
-            SetLive(false);
+            if (_disposed)
+                return;
+            MarkDisconnected($"Ошибка потока: {message}", scheduleReconnect: false);
         });
 
     private void OnSessionEnded() =>
@@ -853,11 +862,36 @@ public partial class SshSessionView : UserControl, IDisposable, ISessionLiveStat
         {
             if (_disposed)
                 return;
-            SessionStatus.Text = "SSH отключён";
-            SetLive(false);
-            AiPanel.ResetConsent();
-            ScheduleAutoReconnect();
+            MarkDisconnected("SSH отключён (сервер или сеть)", scheduleReconnect: true);
         });
+
+    private void MarkDisconnected(string reason, bool scheduleReconnect)
+    {
+        SetLive(false);
+        AiPanel.ResetConsent();
+        if (!_disconnectUiDone)
+        {
+            _disconnectUiDone = true;
+            SessionStatus.Text = reason;
+            // Явный разрыв в терминале — иначе после reboot MotD сливается с прошлой сессией.
+            try
+            {
+                var line = "\r\n\u001b[91m*** " + reason + " ***\u001b[0m\r\n";
+                Terminal.WriteBytes(Encoding.UTF8.GetBytes(line));
+            }
+            catch
+            {
+                /* WebView ещё не готов */
+            }
+        }
+        else
+        {
+            SessionStatus.Text = reason;
+        }
+
+        if (scheduleReconnect || _settings.SshAutoReconnect)
+            ScheduleAutoReconnect();
+    }
 
     private void ScheduleAutoReconnect()
     {
