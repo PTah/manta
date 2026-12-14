@@ -16,6 +16,9 @@ public partial class MainWindow : Window
     public const string UngroupedTitle = "Без группы";
 
     private static readonly Brush TabDeadBrush = CreateFrozenBrush(0xE8, 0x3B, 0x3B);
+    private static readonly Brush TabLiveSelectedBg = CreateFrozenBrush(0x2E, 0x7D, 0x32);
+    private static readonly Brush TabDeadSelectedBg = CreateFrozenBrush(0xC6, 0x28, 0x28);
+    private static readonly Brush TabDeadIdleBg = CreateFrozenBrush(0x4A, 0x1C, 0x1C);
 
     private readonly CredentialStore _secrets = new();
     private readonly VaultStore _vault = new();
@@ -577,9 +580,7 @@ public partial class MainWindow : Window
             {
                 live.ConnectionStateChanged += isLive =>
                     Dispatcher.BeginInvoke(() => ApplyTabLiveState(header, title, isLive));
-                // До первого Connected не ставим ✗ — иначе «отменённая» вкладка выглядит мёртвой.
-                header.Text = title;
-                header.Foreground = LiveTabBrush();
+                ApplyTabLiveState(header, title, live.IsLive, markDead: false);
             }
 
             if (view is RdpSessionView rdpView)
@@ -611,17 +612,34 @@ public partial class MainWindow : Window
         }
     }
 
-    private void ApplyTabLiveState(TextBlock header, string baseTitle, bool isLive)
+    private void ApplyTabLiveState(TextBlock header, string baseTitle, bool isLive, bool markDead = true)
     {
-        header.Text = isLive ? baseTitle : "✗ " + baseTitle;
-        // На выбранной вкладке фон зелёный — светлый текст; иначе обычные цвета статуса.
+        // markDead=false: вкладка только открыта, ещё не было Connected — без ✗.
+        header.Text = isLive || !markDead ? baseTitle : "✗ " + baseTitle;
         var tab = FindTabByHeader(header);
         var selected = tab is not null && ReferenceEquals(SessionsTabs.SelectedItem, tab);
+        var showDead = !isLive && markDead;
+
+        if (tab is not null)
+        {
+            if (isLive && selected)
+                tab.Background = TabLiveSelectedBg;
+            else if (showDead && selected)
+                tab.Background = TabDeadSelectedBg;
+            else if (showDead)
+                tab.Background = TabDeadIdleBg;
+            else if (selected)
+                tab.Background = TabLiveSelectedBg; // выбрана, ждём connect — зелёная
+            else
+                tab.Background = TryFindResource("App.BgElevated") as Brush
+                                 ?? CreateFrozenBrush(0x2A, 0x2A, 0x2A);
+        }
+
         if (selected)
             header.Foreground = Brushes.White;
         else
-            header.Foreground = isLive ? LiveTabBrush() : TabDeadBrush;
-        header.FontWeight = isLive ? FontWeights.Normal : FontWeights.SemiBold;
+            header.Foreground = showDead ? TabDeadBrush : LiveTabBrush();
+        header.FontWeight = showDead ? FontWeights.SemiBold : FontWeights.Normal;
     }
 
     private TabItem? FindTabByHeader(TextBlock header)
@@ -715,11 +733,13 @@ public partial class MainWindow : Window
         {
             if (tab.Header is not TextBlock header)
                 continue;
-            var baseTitle = header.Text.StartsWith("✗ ", StringComparison.Ordinal)
-                ? header.Text[2..]
-                : header.Text;
-            var isLive = !header.Text.StartsWith("✗ ", StringComparison.Ordinal);
-            ApplyTabLiveState(header, baseTitle, isLive);
+            var hadDeadMark = header.Text.StartsWith("✗ ", StringComparison.Ordinal);
+            var baseTitle = hadDeadMark ? header.Text[2..] : header.Text;
+            var isLive = tab.Content is ISessionLiveStatus live
+                ? live.IsLive
+                : !hadDeadMark;
+            // ✗ после обрыва — красный стиль и при повторном выборе вкладки.
+            ApplyTabLiveState(header, baseTitle, isLive, markDead: hadDeadMark);
         }
     }
 
