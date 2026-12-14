@@ -24,6 +24,7 @@ public sealed class ServerSession : IDisposable
     private ShellStream? _shell;
     private CancellationTokenSource? _cts;
     private bool _disposed;
+    private int _sessionEndedRaised;
 
     public event Action<byte[]>? TerminalDataReceived;
     public event Action<string>? TerminalError;
@@ -49,6 +50,7 @@ public sealed class ServerSession : IDisposable
         {
             cancellationToken.ThrowIfCancellationRequested();
             TearDownClients();
+            Interlocked.Exchange(ref _sessionEndedRaised, 0);
 
             string host = _target.Host;
             int port = _target.Port;
@@ -96,7 +98,7 @@ public sealed class ServerSession : IDisposable
             _ssh.ErrorOccurred += (_, e) =>
             {
                 TerminalError?.Invoke(e.Exception?.Message ?? "SSH error");
-                SessionEnded?.Invoke();
+                RaiseSessionEnded();
             };
             _sftp.ErrorOccurred += (_, e) =>
             {
@@ -111,7 +113,16 @@ public sealed class ServerSession : IDisposable
             _shell = _ssh.CreateShellStream("xterm-256color", (uint)cols, (uint)rows, 800, 600, 4096);
             _cts = new CancellationTokenSource();
             _ = Task.Run(() => ReadShellLoopAsync(_cts.Token), _cts.Token);
+            _ = Task.Run(() => WatchConnectionAsync(_cts.Token), _cts.Token);
         }, cancellationToken).ConfigureAwait(false);
+    }
+
+    private void RaiseSessionEnded()
+    {
+        if (Interlocked.Exchange(ref _sessionEndedRaised, 1) != 0)
+            return;
+        try { _cts?.Cancel(); } catch { /* ignore */ }
+        try { SessionEnded?.Invoke(); } catch { /* ignore */ }
     }
 
     public void SendToTerminal(string input)
@@ -371,12 +382,16 @@ public sealed class ServerSession : IDisposable
                 if (_shell.DataAvailable)
                 {
                     var read = await _shell.ReadAsync(buffer.AsMemory(0, buffer.Length), token).ConfigureAwait(false);
-                    if (read > 0)
+                    if (read <= 0)
                     {
-                        var chunk = new byte[read];
-                        Buffer.BlockCopy(buffer, 0, chunk, 0, read);
-                        TerminalDataReceived?.Invoke(chunk);
+                        // EOF / закрытие канала после reboot / logout.
+                        TerminalError?.Invoke("SSH shell closed (EOF)");
+                        break;
                     }
+
+                    var chunk = new byte[read];
+                    Buffer.BlockCopy(buffer, 0, chunk, 0, read);
+                    TerminalDataReceived?.Invoke(chunk);
                 }
                 else
                 {
@@ -395,7 +410,34 @@ public sealed class ServerSession : IDisposable
         }
 
         if (!_disposed)
-            SessionEnded?.Invoke();
+            RaiseSessionEnded();
+    }
+
+    /// <summary>
+    /// Быстрый детект обрыва (reboot): IsConnected иногда обновляется с задержкой keepalive,
+    /// опрос раз в секунду не даёт вкладке висеть «зелёной» минутами.
+    /// </summary>
+    private async Task WatchConnectionAsync(CancellationToken token)
+    {
+        try
+        {
+            while (!token.IsCancellationRequested && !_disposed)
+            {
+                await Task.Delay(1000, token).ConfigureAwait(false);
+                if (_disposed || token.IsCancellationRequested)
+                    break;
+                if (_ssh is null || !_ssh.IsConnected)
+                {
+                    TerminalError?.Invoke("SSH connection lost");
+                    RaiseSessionEnded();
+                    break;
+                }
+            }
+        }
+        catch (OperationCanceledException)
+        {
+            /* normal */
+        }
     }
 
     private void EnsureSftp()
