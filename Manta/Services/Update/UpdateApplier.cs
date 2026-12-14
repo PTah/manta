@@ -54,16 +54,32 @@ public static class UpdateApplier
         AppLog.Info($"Spawned update helper pid={helper.Id}, log={logPath}");
         Thread.Sleep(400);
 
-        // Shutdown только с UI-потока — иначе InvalidOperationException (другой поток — владелец).
+        // Environment.Exit ниже обрывает Closing — сохранить геометрию окна заранее.
         try
         {
             var app = System.Windows.Application.Current;
+            void PersistAndShutdown()
+            {
+                try
+                {
+                    if (app?.MainWindow is global::Manta.MainWindow mw)
+                        mw.PersistUiState();
+                }
+                catch (Exception ex)
+                {
+                    AppLog.Warn("Persist before update exit: " + ex.Message);
+                }
+
+                try { app?.Shutdown(); }
+                catch (Exception ex) { AppLog.Warn($"Shutdown after update: {ex.Message}"); }
+            }
+
             if (app?.Dispatcher is { } dispatcher)
             {
                 if (dispatcher.CheckAccess())
-                    app.Shutdown();
+                    PersistAndShutdown();
                 else
-                    dispatcher.Invoke(() => app.Shutdown());
+                    dispatcher.Invoke(PersistAndShutdown);
             }
         }
         catch (Exception ex)
