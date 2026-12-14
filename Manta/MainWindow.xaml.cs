@@ -577,7 +577,21 @@ public partial class MainWindow : Window
             {
                 live.ConnectionStateChanged += isLive =>
                     Dispatcher.BeginInvoke(() => ApplyTabLiveState(header, title, isLive));
-                ApplyTabLiveState(header, title, live.IsLive);
+                // До первого Connected не ставим ✗ — иначе «отменённая» вкладка выглядит мёртвой.
+                header.Text = title;
+                header.Foreground = LiveTabBrush();
+            }
+
+            if (view is RdpSessionView rdpView)
+            {
+                rdpView.CloseRequested += () =>
+                    Dispatcher.BeginInvoke(() =>
+                    {
+                        var doomed = SessionsTabs.Items.OfType<TabItem>()
+                            .FirstOrDefault(t => ReferenceEquals(t.Content, rdpView));
+                        if (doomed is not null)
+                            CloseSessionTab(doomed, persist: true);
+                    });
             }
 
             SessionsTabs.Items.Add(tab);
